@@ -27,11 +27,40 @@ class ConsultationSessionApiTests {
     @Autowired JdbcTemplate jdbc;
 
     private HttpResponse<String> get(UUID id, String token) throws Exception {
-        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/sessions/" + id));
+        return sessionRequest("GET", id, token);
+    }
+
+    private HttpResponse<String> sessionRequest(String method, UUID id, String token) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/sessions/" + id))
+                .method(method, HttpRequest.BodyPublishers.noBody());
         if (token != null) {
             request.header("Authorization", "Bearer " + token);
         }
         return HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    @Test
+    void deletingOwnSessionRemovesRowAndInvalidatesToken() throws Exception {
+        var session = sessions.create(true, "test");
+        var id = session.sessionId();
+        var token = session.sessionToken();
+        var response = sessionRequest("DELETE", id, token);
+        assertThat(response.statusCode()).isEqualTo(204);
+        assertThat(response.body()).isEmpty();
+        assertThat(jdbc.queryForObject("select count(*) from consultation_session where id = ?", Integer.class, id))
+                .isZero();
+        assertError(get(id, token), 401, "INVALID_SESSION");
+        assertError(sessionRequest("DELETE", id, token), 401, "INVALID_SESSION");
+    }
+
+    @Test
+    void onlyOwnerCanDeleteSession() throws Exception {
+        var owner = sessions.create(true, "test");
+        var other = sessions.create(true, "test");
+        assertError(sessionRequest("DELETE", owner.sessionId(), null), 401, "INVALID_SESSION");
+        assertError(sessionRequest("DELETE", owner.sessionId(), other.sessionToken()), 404, "RESOURCE_NOT_FOUND");
+        assertThat(get(owner.sessionId(), owner.sessionToken()).statusCode()).isEqualTo(200);
+        assertThat(get(other.sessionId(), other.sessionToken()).statusCode()).isEqualTo(200);
     }
 
     @Test
