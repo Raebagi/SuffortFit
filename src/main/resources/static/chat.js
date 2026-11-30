@@ -31,6 +31,14 @@ function describeAge(age) {
 }
 async function refreshProfile() {
     const profile = await (await request("/chat/" + id + "/profile-summary")).json();
+    const sample = profile.sampleRecommendation;
+    byId("sample-status").textContent = sample.status;
+    byId("sample-reasons").replaceChildren(...sample.reasons.map(reason => {
+        const item = document.createElement("li");
+        item.textContent = reason;
+        return item;
+    }));
+    byId("sample-panel").hidden = false;
     renderAge(profile.age);
     byId("summary-age").textContent = describeAge(profile.age);
     const housing = profile.housing;
@@ -63,6 +71,10 @@ function showChat(active) {
     byId("consent").hidden = active;
 }
 function reset() {
+    byId("sample-panel").hidden = true;
+    byId("sample-panel").open = false;
+    byId("sample-reasons").replaceChildren();
+    byId("sample-status").textContent = "";
     byId("profile-summary").open = false;
     byId("summary-age").textContent = byId("summary-housing").textContent = "아직 입력하지 않았습니다.";
     id = null;
@@ -141,6 +153,7 @@ byId("consent").onsubmit = async event => {
         id = await (await request("/chat/sessions", jsonPost({consent:{privacyVersion, accepted:true}}))).json();
         sessionStorage.setItem(key, id);
         showChat(true);
+        await refreshProfile();
         byId("notice").textContent = "";
         byId("message").focus();
     } catch (error) { report(error); }
