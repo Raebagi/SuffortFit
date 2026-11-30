@@ -1,0 +1,136 @@
+CREATE TABLE data_source (
+    id uuid PRIMARY KEY,
+    name text NOT NULL,
+    base_url text NOT NULL,
+    enabled boolean NOT NULL,
+    last_successful_sync_at timestamp with time zone,
+    created_at timestamp with time zone NOT NULL DEFAULT now(),
+    updated_at timestamp with time zone NOT NULL DEFAULT now()
+);
+
+CREATE TABLE ingestion_run (
+    id uuid PRIMARY KEY,
+    source_id uuid NOT NULL REFERENCES data_source (id),
+    started_at timestamp with time zone NOT NULL,
+    finished_at timestamp with time zone,
+    status text NOT NULL CHECK (status IN ('RUNNING','SUCCEEDED','PARTIAL','FAILED')),
+    processed_count integer NOT NULL DEFAULT 0 CHECK (processed_count >= 0),
+    failed_count integer NOT NULL DEFAULT 0 CHECK (failed_count >= 0),
+    error_code text,
+    created_at timestamp with time zone NOT NULL DEFAULT now(),
+    updated_at timestamp with time zone NOT NULL DEFAULT now()
+);
+
+CREATE TABLE program (
+    id uuid PRIMARY KEY,
+    source_id uuid NOT NULL REFERENCES data_source (id),
+    external_id text NOT NULL,
+    current_version_id uuid,
+    created_at timestamp with time zone NOT NULL DEFAULT now(),
+    updated_at timestamp with time zone NOT NULL DEFAULT now(),
+    UNIQUE (source_id, external_id)
+);
+
+CREATE TABLE program_version (
+    id uuid PRIMARY KEY,
+    program_id uuid NOT NULL REFERENCES program (id),
+    version_number integer NOT NULL CHECK (version_number >= 1),
+    content_hash text NOT NULL,
+    title text NOT NULL,
+    agency text NOT NULL,
+    category text NOT NULL,
+    summary text,
+    benefit_text text,
+    raw_text text NOT NULL,
+    official_url text NOT NULL,
+    application_url text,
+    period_type text NOT NULL CHECK (period_type IN ('FIXED','ROLLING','UNKNOWN')),
+    start_date date,
+    end_date date,
+    starts_at timestamp with time zone,
+    ends_at timestamp with time zone,
+    timezone text NOT NULL,
+    period_raw_text text,
+    verification_status text NOT NULL CHECK (verification_status IN ('DRAFT','REVIEWED')),
+    requirements_complete boolean NOT NULL DEFAULT false,
+    last_verified_at timestamp with time zone,
+    created_at timestamp with time zone NOT NULL DEFAULT now(),
+    UNIQUE (program_id, version_number),
+    UNIQUE (program_id, id)
+);
+
+ALTER TABLE program ADD FOREIGN KEY (id, current_version_id)
+    REFERENCES program_version (program_id, id);
+CREATE INDEX program_version_category_idx ON program_version (category, created_at, id);
+
+CREATE TABLE evidence_chunk (
+    id uuid PRIMARY KEY,
+    program_version_id uuid NOT NULL REFERENCES program_version (id),
+    ordinal integer NOT NULL CHECK (ordinal >= 1),
+    text text NOT NULL,
+    created_at timestamp with time zone NOT NULL DEFAULT now(),
+    UNIQUE (program_version_id, ordinal),
+    UNIQUE (program_version_id, id)
+);
+
+CREATE TABLE eligibility_node (
+    id uuid PRIMARY KEY,
+    program_version_id uuid NOT NULL REFERENCES program_version (id),
+    parent_id uuid,
+    ordinal integer NOT NULL CHECK (ordinal >= 1),
+    node_type text NOT NULL CHECK (node_type IN ('ALL','ANY','RULE')),
+    field_key text,
+    operator text,
+    value_json json,
+    evidence_chunk_id uuid,
+    created_at timestamp with time zone NOT NULL DEFAULT now(),
+    UNIQUE (program_version_id, id),
+    FOREIGN KEY (program_version_id, parent_id) REFERENCES eligibility_node (program_version_id, id),
+    FOREIGN KEY (program_version_id, evidence_chunk_id) REFERENCES evidence_chunk (program_version_id, id),
+    CHECK (parent_id <> id),
+    CHECK ((node_type = 'RULE' AND field_key IS NOT NULL AND operator IS NOT NULL
+            AND value_json IS NOT NULL AND value_json <> JSON 'null' AND evidence_chunk_id IS NOT NULL)
+        OR (node_type IN ('ALL','ANY') AND field_key IS NULL AND operator IS NULL AND value_json IS NULL))
+);
+ALTER TABLE eligibility_node ADD root_version_id uuid GENERATED ALWAYS AS (CASE WHEN parent_id IS NULL THEN program_version_id END);
+CREATE UNIQUE INDEX eligibility_single_root ON eligibility_node (root_version_id);
+
+CREATE TABLE program_document (
+    id uuid PRIMARY KEY,
+    program_version_id uuid NOT NULL REFERENCES program_version (id),
+    name text NOT NULL,
+    description text,
+    required boolean,
+    evidence_chunk_id uuid NOT NULL,
+    created_at timestamp with time zone NOT NULL DEFAULT now(),
+    FOREIGN KEY (program_version_id, evidence_chunk_id) REFERENCES evidence_chunk (program_version_id, id)
+);
+
+CREATE TABLE program_step (
+    id uuid PRIMARY KEY,
+    program_version_id uuid NOT NULL REFERENCES program_version (id),
+    ordinal integer NOT NULL CHECK (ordinal >= 1),
+    title text NOT NULL,
+    description text,
+    url text,
+    evidence_chunk_id uuid NOT NULL,
+    created_at timestamp with time zone NOT NULL DEFAULT now(),
+    UNIQUE (program_version_id, ordinal),
+    FOREIGN KEY (program_version_id, evidence_chunk_id) REFERENCES evidence_chunk (program_version_id, id)
+);
+
+CREATE TABLE region (
+    code text PRIMARY KEY,
+    parent_code text REFERENCES region (code),
+    name text NOT NULL,
+    created_at timestamp with time zone NOT NULL DEFAULT now(),
+    updated_at timestamp with time zone NOT NULL DEFAULT now()
+);
+
+CREATE TABLE program_region (
+    program_version_id uuid NOT NULL REFERENCES program_version (id),
+    region_code text NOT NULL REFERENCES region (code),
+    created_at timestamp with time zone NOT NULL DEFAULT now(),
+    PRIMARY KEY (program_version_id, region_code)
+);
+CREATE INDEX program_region_region_idx ON program_region (region_code, program_version_id);

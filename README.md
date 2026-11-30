@@ -19,12 +19,12 @@
 
 ## 현재 상태
 
-기획·설계 단계다. Java 17, Spring Boot 4.1.2, Gradle 기본 프로젝트가 있으며 웹 API·DB·AI·공고 연동은 아직 구현되지 않았다. 문서는 구현할 목표 계약 v0.1이다.
+기반 구현 단계다. 기본 실행 시 H2 메모리 DB에 공고·근거 테이블을 생성한다. Spring MVC에서 등록되지 않은 경로에 공통 404 오류를 반환한다. 제도 조회·상담 API와 외부 연동은 구현 예정이다.
 
 | 구분 | 구성 |
 |---|---|
-| 현재 | Java 17, Spring Boot 4.1.2, Gradle Wrapper |
-| 설계 제안 | Spring MVC, Bean Validation, Spring Data JPA, PostgreSQL, Flyway |
+| 현재 | Java 17, Spring Boot 4.1.2, Gradle Wrapper, Spring MVC, Spring JDBC, H2 |
+| 설계 제안 | Bean Validation, Spring Data JPA, PostgreSQL, Flyway |
 | 미정 | 프런트엔드 기술, AI 제공자·모델, 배포 환경, 첫 공식 데이터 제공처 |
 
 ## 문서
@@ -55,7 +55,9 @@ JDK 17을 설치하고 JAVA_HOME을 설정한다. 최초 실행에는 Gradle과 
 ./gradlew bootRun
 ```
 
-현재는 기본 애플리케이션만 실행된다. 웹 의존성과 컨트롤러가 없어 브라우저 화면이나 API 응답은 제공하지 않는다. DB 및 API 키 환경변수는 연동 구현 단계에서 확정하며 비밀값은 저장소에 커밋하지 않는다.
+실행 후 `http://localhost:8080/api/v1/missing`을 열면 공통 404 JSON 응답을 확인할 수 있다.
+
+로컬 DB는 별도 설치 없이 실행되며 앱을 종료하면 데이터가 초기화된다.
 
 ## MVP 범위
 
