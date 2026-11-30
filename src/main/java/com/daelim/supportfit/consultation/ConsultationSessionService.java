@@ -60,7 +60,7 @@ public class ConsultationSessionService {
         }
     }
 
-    private ConsultationSession requireOwnedSession(UUID id, String token) {
+    ConsultationSession requireOwnedSession(UUID id, String token) {
         var session = sessions.findByTokenHash(hash(token))
                 .filter(candidate -> !candidate.isExpiredAt(Instant.now()))
                 .orElseThrow(InvalidSessionException::new);
