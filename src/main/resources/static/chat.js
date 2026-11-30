@@ -52,7 +52,15 @@ function append(entry) {
     const time = document.createElement("time");
     time.dateTime = entry.createdAt;
     time.textContent = timeFormat.format(date);
-    row.append(time, bubble);
+    if (entry.role === "USER") {
+        row.append(time, bubble);
+    } else {
+        const sender = document.createElement("strong");
+        sender.textContent = "지원핏 · 연습 상담";
+        const group = document.createElement("div");
+        group.append(sender, bubble, time);
+        row.append(group);
+    }
     byId("entries").append(row);
     byId("thread").scrollTop = byId("thread").scrollHeight;
 }
@@ -78,7 +86,9 @@ byId("composer").onsubmit = async event => {
     input.readOnly = true;
     byId("erase").disabled = byId("send").disabled = true;
     try {
-        append(await (await request("/chat/" + id + "/messages", jsonPost({content:input.value}))).json());
+        const turn = await (await request("/chat/" + id + "/messages", jsonPost({content:input.value}))).json();
+        append(turn);
+        append(turn.reply);
         input.value = "";
         byId("notice").textContent = "";
     } catch (error) { report(error); }
