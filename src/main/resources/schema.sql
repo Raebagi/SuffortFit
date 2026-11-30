@@ -134,3 +134,15 @@ CREATE TABLE program_region (
     PRIMARY KEY (program_version_id, region_code)
 );
 CREATE INDEX program_region_region_idx ON program_region (region_code, program_version_id);
+CREATE TABLE consultation_session (
+    id uuid PRIMARY KEY,
+    token_hash varchar(255) NOT NULL UNIQUE,
+    profile_version integer NOT NULL CHECK (profile_version >= 1),
+    privacy_version varchar(255) NOT NULL,
+    consented_at timestamp with time zone NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    CHECK (expires_at > created_at)
+);
+CREATE INDEX consultation_session_expiry_idx ON consultation_session (expires_at);
+
