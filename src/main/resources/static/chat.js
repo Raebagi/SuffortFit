@@ -4,10 +4,20 @@ let id = sessionStorage.getItem(key);
 let lastDate = "";
 let sending = false;
 let ageVersion = 0;
+function toggleAgeDate() {
+    const enabled = byId("age-basis").value === "INTERNATIONAL";
+    byId("age-date-group").hidden = !enabled;
+    byId("age-date").required = enabled;
+    if (!enabled) byId("age-date").value = "";
+}
+byId("age-basis").onchange = toggleAgeDate;
 function renderAge(view) {
     ageVersion = view.profileVersion;
     byId("age-review").hidden = !view.state || view.state === "SKIPPED";
     byId("age-years").value = view.years ?? "";
+    byId("age-basis").value = view.ageBasis ?? "";
+    toggleAgeDate();
+    byId("age-date").value = view.ageAsOf ?? "";
     byId("age-label").textContent = view.state === "CONFIRMED" ? "확인한 나이" : "대화에서 읽은 나이가 맞나요?";
 }
 async function refreshAge() {
@@ -15,10 +25,12 @@ async function refreshAge() {
 }
 async function reviewAge(years) {
     try {
-        const options = jsonPost({expectedProfileVersion:ageVersion, years});
+        const ageBasis = years === null ? null : byId("age-basis").value || null;
+        const ageAsOf = ageBasis === "INTERNATIONAL" ? byId("age-date").value : null;
+        const options = jsonPost({expectedProfileVersion:ageVersion, years, ageBasis, ageAsOf});
         options.method = "PATCH";
         renderAge(await (await request("/chat/" + id + "/age", options)).json());
-        byId("notice").textContent = years === null ? "나이 확인을 건너뛰었습니다." : "나이를 저장했습니다. 만 나이 여부는 별도 확인 사항입니다.";
+        byId("notice").textContent = years === null ? "나이 확인을 건너뛰었습니다." : "선택한 나이 정보를 저장했습니다.";
     } catch (error) { report(error); }
 }
 byId("age-review").onsubmit = event => {

@@ -5,6 +5,7 @@ import jakarta.persistence.LockModeType;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.util.UUID;
+import java.time.LocalDate;
 import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -46,12 +47,21 @@ class ChatAgeProfile {
 
     private View view(ConsultationSession session) {
         return jdbc.query("""
-                select cast(value_json as varchar), state from profile_fact
-                where session_id=? and field_key='ageYears'
+                select cast(y.value_json as varchar), y.state, b.state,
+                       trim(both '"' from cast(d.value_json as varchar))
+                from profile_fact y
+                left join profile_fact b on b.session_id=y.session_id and b.field_key='ageBasis'
+                left join profile_fact d on d.session_id=y.session_id and d.field_key='ageAsOf'
+                where y.session_id=? and y.field_key='ageYears'
                 """, rs -> {
-                    if (!rs.next()) return new View(session.getProfileVersion(), null, null);
+                    if (!rs.next()) return new View(session.getProfileVersion(), null, null, null, null);
                     String value = rs.getString(1);
-                    return new View(session.getProfileVersion(), value == null ? null : Integer.valueOf(value), rs.getString(2));
+                    String basisState = rs.getString(3);
+                    Basis basis = basisState == null ? null :
+                            ("CONFIRMED".equals(basisState) ? Basis.INTERNATIONAL : Basis.UNKNOWN);
+                    String date = rs.getString(4);
+                    return new View(session.getProfileVersion(), value == null ? null : Integer.valueOf(value),
+                            rs.getString(2), basis, date == null ? null : LocalDate.parse(date));
                 }, session.getId());
     }
 
@@ -62,6 +72,10 @@ class ChatAgeProfile {
         if (session.getProfileVersion() != change.expectedProfileVersion()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "VERSION_CONFLICT");
         }
+        if ((change.ageBasis() == Basis.INTERNATIONAL) != (change.ageAsOf() != null)
+                || (change.years() == null && change.ageBasis() != null)) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "나이 기준과 날짜를 확인해주세요.");
+        }
         String state = change.years() == null ? "SKIPPED" : "CONFIRMED";
         int changed = jdbc.update("""
                 update profile_fact set value_json=? format json,state=?,
@@ -69,10 +83,26 @@ class ChatAgeProfile {
                 where session_id=? and field_key='ageYears'
                 """, change.years() == null ? null : change.years().toString(), state, state, id);
         if (changed == 0) throw new ResponseStatusException(HttpStatus.CONFLICT);
+        jdbc.update("delete from profile_fact where session_id=? and field_key in ('ageBasis','ageAsOf')", id);
+        if (change.ageBasis() == Basis.INTERNATIONAL) {
+            saveDetail(id, "ageBasis", "INTERNATIONAL");
+            saveDetail(id, "ageAsOf", change.ageAsOf().toString());
+        } else if (change.ageBasis() == Basis.UNKNOWN) {
+            saveDetail(id, "ageBasis", null);
+        }
         session.advanceProfileVersion();
         return view(session);
     }
 
-    record Review(int expectedProfileVersion, @Min(0) @Max(120) Integer years) {}
-    record View(int profileVersion, Integer years, String state) {}
+    private void saveDetail(UUID id, String field, String value) {
+        jdbc.update("""
+                insert into profile_fact(id,session_id,field_key,value_json,state,confirmed_at)
+                values(?,?,?,? format json,?,case when ?='CONFIRMED' then current_timestamp else null end)
+                """, UUID.randomUUID(), id, field, value == null ? null : "\"" + value + "\"",
+                value == null ? "UNKNOWN" : "CONFIRMED", value == null ? "UNKNOWN" : "CONFIRMED");
+    }
+
+    enum Basis { INTERNATIONAL, UNKNOWN }
+    record Review(int expectedProfileVersion, @Min(0) @Max(120) Integer years, Basis ageBasis, LocalDate ageAsOf) {}
+    record View(int profileVersion, Integer years, String state, Basis ageBasis, LocalDate ageAsOf) {}
 }

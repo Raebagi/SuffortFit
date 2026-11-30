@@ -8,6 +8,23 @@ import static org.assertj.core.api.Assertions.*;
 
 @SpringBootTest(properties = "supportfit.privacy-version=test")
 class ChatAgeProfileTests {
+    @Test
+    void confirmsAgeWithExplicitDateAndClearsDateWhenBasisIsUnknown() {
+        var session = sessions.create(true, "test");
+        var id = session.sessionId();
+        var token = session.sessionToken();
+        var date = java.time.LocalDate.of(2026, 11, 25);
+        turns.send(id, token, "25살입니다.");
+        assertThatThrownBy(() -> profile.review(id, token,
+                new ChatAgeProfile.Review(2, 25, ChatAgeProfile.Basis.INTERNATIONAL, null)))
+                .isInstanceOf(ResponseStatusException.class);
+        profile.review(id, token, new ChatAgeProfile.Review(2, 25, ChatAgeProfile.Basis.INTERNATIONAL, date));
+        assertThat(profile.get(id, token)).isEqualTo(new ChatAgeProfile.View(3, 25, "CONFIRMED",
+                ChatAgeProfile.Basis.INTERNATIONAL, date));
+        profile.review(id, token, new ChatAgeProfile.Review(3, 25, ChatAgeProfile.Basis.UNKNOWN, null));
+        assertThat(profile.get(id, token)).isEqualTo(new ChatAgeProfile.View(4, 25, "CONFIRMED",
+                ChatAgeProfile.Basis.UNKNOWN, null));
+    }
     @Autowired ConsultationSessionService sessions;
     @Autowired ChatTurnService turns;
     @Autowired ChatAgeProfile profile;
@@ -18,15 +35,15 @@ class ChatAgeProfileTests {
         var id = session.sessionId();
         var token = session.sessionToken();
         turns.send(id, token, "25살입니다.");
-        assertThat(profile.get(id, token)).isEqualTo(new ChatAgeProfile.View(2, 25, "PROPOSED"));
-        profile.review(id, token, new ChatAgeProfile.Review(2, 26));
+        assertThat(profile.get(id, token)).isEqualTo(new ChatAgeProfile.View(2, 25, "PROPOSED", null, null));
+        profile.review(id, token, new ChatAgeProfile.Review(2, 26, null, null));
         turns.send(id, token, "친구는 27살이에요.");
-        assertThat(profile.get(id, token)).isEqualTo(new ChatAgeProfile.View(3, 26, "CONFIRMED"));
-        assertThatThrownBy(() -> profile.review(id, token, new ChatAgeProfile.Review(2, 27)))
+        assertThat(profile.get(id, token)).isEqualTo(new ChatAgeProfile.View(3, 26, "CONFIRMED", null, null));
+        assertThatThrownBy(() -> profile.review(id, token, new ChatAgeProfile.Review(2, 27, null, null)))
                 .isInstanceOf(ResponseStatusException.class);
-        profile.review(id, token, new ChatAgeProfile.Review(3, null));
+        profile.review(id, token, new ChatAgeProfile.Review(3, null, null, null));
         turns.send(id, token, "저는 25살이에요.");
-        assertThat(profile.get(id, token)).isEqualTo(new ChatAgeProfile.View(4, null, "SKIPPED"));
+        assertThat(profile.get(id, token)).isEqualTo(new ChatAgeProfile.View(4, null, "SKIPPED", null, null));
         sessions.delete(id, token);
     }
 }

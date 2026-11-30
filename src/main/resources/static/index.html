@@ -12,6 +12,9 @@
   <footer>
     <form id="age-review" hidden><label for="age-years" id="age-label">대화에서 읽은 나이</label>
       <input id="age-years" type="number" min="0" max="120" required> 세
+      <label for="age-basis">이 나이는 만 나이인가요?</label>
+      <select id="age-basis"><option value="">선택 안 함</option><option value="INTERNATIONAL">네, 만 나이예요</option><option value="UNKNOWN">잘 모르겠어요</option></select>
+      <span id="age-date-group" hidden><label for="age-date">이 나이의 기준일</label><input id="age-date" type="date"></span>
       <button>확인</button><button type="button" id="skip-age" class="quiet">건너뛰기</button>
     </form>
     <form id="consent"><p>같은 탭에서 새로고침해도 대화가 이어집니다. 세션은 최대 24시간 유지됩니다. 이름·연락처·주민번호는 입력하지 마세요.</p>
