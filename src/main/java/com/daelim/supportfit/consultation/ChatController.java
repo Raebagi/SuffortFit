@@ -17,12 +17,14 @@ import org.springframework.web.bind.annotation.*;
 public class ChatController {
     private final ConsultationSessionService sessions;
     private final ChatMessages messages;
+    private final ChatTurnService turns;
     private final String version;
 
-    public ChatController(ConsultationSessionService sessions, ChatMessages messages,
+    public ChatController(ConsultationSessionService sessions, ChatMessages messages, ChatTurnService turns,
             @Value("${supportfit.privacy-version}") String version) {
         this.sessions = sessions;
         this.messages = messages;
+        this.turns = turns;
         this.version = version;
     }
 
@@ -47,13 +49,12 @@ public class ChatController {
         return messages.findBySessionOrderByCreatedAtAscIdAsc(session).stream().map(Entry::from).toList();
     }
 
-    @Transactional
     @PostMapping(value="/{id}/messages", consumes=MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
-    public Entry send(@PathVariable UUID id, @CookieValue(value="supportfit_chat", defaultValue="") String token,
+    public TurnResponse send(@PathVariable UUID id, @CookieValue(value="supportfit_chat", defaultValue="") String token,
             @Valid @RequestBody Input input) {
-        var session = sessions.requireOwnedSession(id, token);
-        return Entry.from(messages.save(ConsultationMessage.userInput(session, input.content(), Instant.now())));
+        var turn = turns.send(id, token, input.content());
+        return new TurnResponse(Entry.from(turn.user()), Entry.from(turn.reply()));
     }
 
     @DeleteMapping("/{id}")
@@ -63,6 +64,7 @@ public class ChatController {
     }
 
     public record Input(@NotBlank @Size(max=2000) String content) {}
+    public record TurnResponse(@com.fasterxml.jackson.annotation.JsonUnwrapped Entry user, Entry reply) {}
     public record Entry(UUID id, ConsultationMessage.Role role, String content, Instant createdAt) {
         static Entry from(ConsultationMessage message) {
             return new Entry(message.getId(), message.getRole(), message.getContent(), message.getCreatedAt());

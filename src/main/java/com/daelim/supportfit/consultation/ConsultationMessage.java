@@ -35,6 +35,19 @@ public class ConsultationMessage {
     protected ConsultationMessage() {}
 
     public static ConsultationMessage userInput(ConsultationSession session, String content, Instant createdAt) {
+        return create(session, content, createdAt, Role.USER, ProcessingStatus.PENDING);
+    }
+
+    static ConsultationMessage reply(ConsultationSession session, String content, Instant createdAt) {
+        return create(session, content, createdAt, Role.ASSISTANT, ProcessingStatus.SUCCEEDED);
+    }
+
+    void markProcessed() {
+        processingStatus = ProcessingStatus.SUCCEEDED;
+    }
+
+    private static ConsultationMessage create(ConsultationSession session, String content, Instant createdAt,
+            Role role, ProcessingStatus status) {
         if (content == null || content.isBlank() || content.length() > 2000) {
             throw new IllegalArgumentException("메시지는 공백을 제외한 내용을 포함하고 2000자 이하여야 합니다.");
         }
@@ -43,8 +56,8 @@ public class ConsultationMessage {
         message.session = Objects.requireNonNull(session);
         message.content = content;
         message.createdAt = Objects.requireNonNull(createdAt);
-        message.role = Role.USER;
-        message.processingStatus = ProcessingStatus.PENDING;
+        message.role = role;
+        message.processingStatus = status;
         return message;
     }
 
