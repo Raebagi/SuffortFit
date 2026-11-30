@@ -19,7 +19,7 @@
 
 ## 현재 상태
 
-기반 구현 단계다. 기본 실행 시 H2 메모리 DB에 공고·근거 테이블을 생성한다. Spring MVC에서 등록되지 않은 경로에 공통 404 오류를 반환한다. 제도 조회·상담 API와 외부 연동은 구현 예정이다.
+로컬 H2에서 익명 상담 세션 생성 API를 실행할 수 있다. 상담 메시지 처리, 맞춤 추천, 공식 공고 연동은 구현 예정이다.
 
 | 구분 | 구성 |
 |---|---|
@@ -55,7 +55,11 @@ JDK 17을 설치하고 JAVA_HOME을 설정한다. 최초 실행에는 Gradle과 
 ./gradlew bootRun
 ```
 
-실행 후 `http://localhost:8080/api/v1/missing`을 열면 공통 404 JSON 응답을 확인할 수 있다.
+실행 후 PowerShell에서 다음 요청으로 상담을 시작할 수 있다. 로컬 안내 버전은 `local-v1`이다.
+
+```powershell
+Invoke-RestMethod -Method Post -Uri 'http://localhost:8080/api/v1/sessions' -ContentType 'application/json' -Body '{"consent":{"privacyVersion":"local-v1","accepted":true}}'
+```
 
 로컬 DB는 별도 설치 없이 실행되며 앱을 종료하면 데이터가 초기화된다.
 
