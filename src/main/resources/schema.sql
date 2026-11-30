@@ -54,6 +54,7 @@ CREATE TABLE program_version (
     verification_status text NOT NULL CHECK (verification_status IN ('DRAFT','REVIEWED')),
     requirements_complete boolean NOT NULL DEFAULT false,
     last_verified_at timestamp with time zone,
+    period_checked_at timestamp with time zone,
     created_at timestamp with time zone NOT NULL DEFAULT now(),
     UNIQUE (program_id, version_number),
     UNIQUE (program_id, id)
