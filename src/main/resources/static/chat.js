@@ -1,4 +1,28 @@
 const byId = id => document.getElementById(id);
+byId("official-panel").ontoggle = async () => {
+    if (!byId("official-panel").open) return;
+    const panel = byId("official-notices");
+    try {
+        const response = await fetch("/api/v1/official-notices");
+        if (!response.ok) throw new Error();
+        const notices = await response.json();
+        panel.replaceChildren(...notices.map(notice => {
+            const article = document.createElement("article");
+            const link = document.createElement("a");
+            link.href = notice.officialUrl;
+            link.textContent = notice.title + " · 원문 보기";
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            const period = document.createElement("p");
+            period.textContent = notice.status + " · " + notice.start + " ~ " + notice.end;
+            const source = document.createElement("small");
+            source.textContent = notice.agency + " · 원문 확인 " + new Date(notice.verifiedAt).toLocaleString("ko-KR", {timeZone:"Asia/Seoul"}) + " (한국시간)";
+            article.append(link, period, source);
+            return article;
+        }));
+        if (!notices.length) panel.textContent = "확인한 공식 공고가 없습니다.";
+    } catch { panel.textContent = "공고를 불러오지 못했습니다. 접었다가 다시 열어주세요."; }
+};
 const key = "supportfit.chat.id";
 let id = sessionStorage.getItem(key);
 let lastDate = "";
