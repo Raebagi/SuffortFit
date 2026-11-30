@@ -84,8 +84,24 @@ function describeAge(age) {
     if (age.ageBasis === "INTERNATIONAL" && age.ageAsOf) return "만 " + age.years + "세 · " + age.ageAsOf + " 기준";
     return age.years + "세 · 만 나이 여부와 기준일 확인 필요";
 }
+const interestBoxes = [...byId("interest-edit").querySelectorAll("input")];
+byId("interest-edit").onsubmit = async event => {
+    event.preventDefault();
+    const button = event.currentTarget.querySelector("button");
+    button.disabled = true;
+    try {
+        const interests = interestBoxes.filter(box => box.checked).map(box => box.value);
+        const options = jsonPost({expectedProfileVersion:ageVersion, interests});
+        options.method = "PATCH";
+        await request("/chat/" + id + "/interests", options);
+        await refreshProfile();
+        byId("notice").textContent = interests.length ? "관심 분야를 저장했습니다." : "관심 분야 선택을 해제했습니다.";
+    } catch (error) { report(error); }
+    finally { button.disabled = false; }
+};
 async function refreshProfile() {
     const profile = await (await request("/chat/" + id + "/profile-summary")).json();
+    for (const box of interestBoxes) box.checked = profile.interests.includes(box.value);
     const sample = profile.sampleRecommendation;
     byId("sample-status").textContent = sample.status;
     byId("sample-reasons").replaceChildren(...sample.reasons.map(reason => {
@@ -128,6 +144,7 @@ function showChat(active) {
     byId("consent").hidden = active;
 }
 function reset() {
+    byId("interest-edit").reset();
     pendingTurn = null;
     byId("housing-edit").hidden = true;
     checklistLoad++;

@@ -12,8 +12,8 @@ class LocalFollowUp {
     private static final Pattern AGE_NUMBER = Pattern.compile("[0-9]{1,3}\\s*(살|세)");
     private static final Pattern EXPLICIT_AGE = Pattern.compile("만\\s*[0-9]{1,3}\\s*(살|세)");
 
-    String next(List<ConsultationMessage> conversation, String input) {
-        boolean askedAge = false, askedRent = false, askedInterest = false;
+    String next(List<ConsultationMessage> conversation, String input, boolean interestsSelected) {
+        boolean askedAge = false, askedRent = false, askedInterest = interestsSelected;
         StringBuilder userText = new StringBuilder();
         for (var message : conversation) {
             if (message.getRole() == ConsultationMessage.Role.USER) {
