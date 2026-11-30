@@ -3,6 +3,29 @@ const key = "supportfit.chat.id";
 let id = sessionStorage.getItem(key);
 let lastDate = "";
 let sending = false;
+let ageVersion = 0;
+function renderAge(view) {
+    ageVersion = view.profileVersion;
+    byId("age-review").hidden = !view.state || view.state === "SKIPPED";
+    byId("age-years").value = view.years ?? "";
+    byId("age-label").textContent = view.state === "CONFIRMED" ? "확인한 나이" : "대화에서 읽은 나이가 맞나요?";
+}
+async function refreshAge() {
+    renderAge(await (await request("/chat/" + id + "/age")).json());
+}
+async function reviewAge(years) {
+    try {
+        const options = jsonPost({expectedProfileVersion:ageVersion, years});
+        options.method = "PATCH";
+        renderAge(await (await request("/chat/" + id + "/age", options)).json());
+        byId("notice").textContent = years === null ? "나이 확인을 건너뛰었습니다." : "나이를 저장했습니다. 만 나이 여부는 별도 확인 사항입니다.";
+    } catch (error) { report(error); }
+}
+byId("age-review").onsubmit = event => {
+    event.preventDefault();
+    reviewAge(byId("age-years").valueAsNumber);
+};
+byId("skip-age").onclick = () => reviewAge(null);
 const timeFormat = new Intl.DateTimeFormat("ko-KR", {hour:"numeric", minute:"2-digit"});
 const dateFormat = new Intl.DateTimeFormat("ko-KR", {dateStyle:"long"});
 
@@ -18,6 +41,7 @@ function reset() {
     byId("message").value = "";
     byId("consent").reset();
     lastDate = "";
+    byId("age-review").hidden = true;
     showChat(false);
 }
 async function request(path, options = {}) {
@@ -91,6 +115,7 @@ byId("composer").onsubmit = async event => {
         append(turn.reply);
         input.value = "";
         byId("notice").textContent = "";
+        await refreshAge();
     } catch (error) { report(error); }
     finally {
         sending = input.readOnly = false;
@@ -119,6 +144,7 @@ async function restore() {
         const history = await (await request("/chat/" + id + "/messages")).json();
         history.forEach(append);
         showChat(true);
+        await refreshAge();
     } catch (error) { report(error); }
 }
 restore();

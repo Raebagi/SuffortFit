@@ -14,19 +14,21 @@ class ChatTurnService {
     private final ChatMessages messages;
     private final LocalFollowUp assistant;
     private final EntityManager entities;
+    private final ChatAgeProfile ageProfile;
 
     ChatTurnService(ConsultationSessionService sessions, ChatMessages messages, LocalFollowUp assistant,
-            EntityManager entities) {
+            EntityManager entities, ChatAgeProfile ageProfile) {
         this.sessions = sessions;
         this.messages = messages;
         this.assistant = assistant;
         this.entities = entities;
+        this.ageProfile = ageProfile;
     }
 
     @Transactional
     public Turn send(UUID id, String token, String content) {
         var session = sessions.requireOwnedSession(id, token);
-        entities.lock(session, LockModeType.PESSIMISTIC_WRITE);
+        entities.refresh(session, LockModeType.PESSIMISTIC_WRITE);
         var history = messages.findBySessionOrderByCreatedAtAscIdAsc(session);
         var time = Instant.now().truncatedTo(ChronoUnit.MICROS);
         if (!history.isEmpty()) {
@@ -36,7 +38,9 @@ class ChatTurnService {
         var user = ConsultationMessage.userInput(session, content, time);
         var reply = ConsultationMessage.reply(session, assistant.next(history, content), time.plus(1, ChronoUnit.MICROS));
         user.markProcessed();
-        return new Turn(messages.save(user), messages.save(reply));
+        var savedUser = messages.saveAndFlush(user);
+        ageProfile.propose(session, savedUser);
+        return new Turn(savedUser, messages.save(reply));
     }
 
     record Turn(ConsultationMessage user, ConsultationMessage reply) {}

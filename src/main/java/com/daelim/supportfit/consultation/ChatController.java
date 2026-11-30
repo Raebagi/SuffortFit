@@ -19,17 +19,30 @@ public class ChatController {
     private final ChatMessages messages;
     private final ChatTurnService turns;
     private final String version;
+    private final ChatAgeProfile ageProfile;
 
     public ChatController(ConsultationSessionService sessions, ChatMessages messages, ChatTurnService turns,
-            @Value("${supportfit.privacy-version}") String version) {
+            ChatAgeProfile ageProfile, @Value("${supportfit.privacy-version}") String version) {
         this.sessions = sessions;
         this.messages = messages;
         this.turns = turns;
         this.version = version;
+        this.ageProfile = ageProfile;
     }
 
     @GetMapping("/policy")
     public String policy() { return version; }
+
+    @GetMapping("/{id}/age")
+    public ChatAgeProfile.View age(@PathVariable UUID id, @CookieValue(value="supportfit_chat", defaultValue="") String token) {
+        return ageProfile.get(id, token);
+    }
+
+    @PatchMapping(value="/{id}/age", consumes=MediaType.APPLICATION_JSON_VALUE)
+    public ChatAgeProfile.View reviewAge(@PathVariable UUID id, @CookieValue(value="supportfit_chat", defaultValue="") String token,
+            @Valid @RequestBody ChatAgeProfile.Review change) {
+        return ageProfile.review(id, token, change);
+    }
 
     @PostMapping(value = "/sessions", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<UUID> start(@Valid @RequestBody ConsultationSessionController.CreateRequest request,
