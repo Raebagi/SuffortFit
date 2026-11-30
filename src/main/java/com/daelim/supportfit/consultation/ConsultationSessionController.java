@@ -12,6 +12,7 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -44,11 +45,22 @@ public class ConsultationSessionController {
     @GetMapping("/{id}")
     public ResponseEntity<ConsultationSessionService.SessionDetails> get(@PathVariable UUID id,
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, defaultValue = "") String authorization) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(sessions.get(id, bearerToken(authorization)));
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(@PathVariable UUID id,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, defaultValue = "") String authorization) {
+        sessions.delete(id, bearerToken(authorization));
+        return ResponseEntity.noContent().build();
+    }
+
+    private String bearerToken(String authorization) {
         var bearer = BEARER.matcher(authorization);
         if (!bearer.matches()) {
             throw new ConsultationSessionService.InvalidSessionException();
         }
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(sessions.get(id, bearer.group(1)));
+        return bearer.group(1);
     }
 
     public record Consent(@NotBlank String privacyVersion, @NotNull Boolean accepted) {}

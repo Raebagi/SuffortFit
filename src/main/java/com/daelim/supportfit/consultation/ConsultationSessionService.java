@@ -47,14 +47,27 @@ public class ConsultationSessionService {
 
     @Transactional(readOnly = true)
     public SessionDetails get(UUID id, String token) {
+        var session = requireOwnedSession(id, token);
+        return new SessionDetails(id, "ACTIVE", session.getProfileVersion(),
+                session.getCreatedAt(), session.getExpiresAt());
+    }
+
+    @Transactional
+    public void delete(UUID id, String token) {
+        requireOwnedSession(id, token);
+        if (sessions.removeSession(id) == 0) {
+            throw new InvalidSessionException();
+        }
+    }
+
+    private ConsultationSession requireOwnedSession(UUID id, String token) {
         var session = sessions.findByTokenHash(hash(token))
                 .filter(candidate -> !candidate.isExpiredAt(Instant.now()))
                 .orElseThrow(InvalidSessionException::new);
         if (!session.getId().equals(id)) {
             throw new SessionNotFoundException();
         }
-        return new SessionDetails(id, "ACTIVE", session.getProfileVersion(),
-                session.getCreatedAt(), session.getExpiresAt());
+        return session;
     }
 
     public record SessionDetails(UUID sessionId, String status, int profileVersion,
