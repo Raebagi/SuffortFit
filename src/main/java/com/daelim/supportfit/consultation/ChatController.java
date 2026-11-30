@@ -73,8 +73,9 @@ public class ChatController {
     @PostMapping(value="/{id}/messages", consumes=MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
     public TurnResponse send(@PathVariable UUID id, @CookieValue(value="supportfit_chat", defaultValue="") String token,
+            @RequestHeader(value="Idempotency-Key", required=false) UUID key,
             @Valid @RequestBody Input input) {
-        var turn = turns.send(id, token, input.content(), input.respondingTo());
+        var turn = turns.send(id, token, input.content(), input.respondingTo(), key);
         return new TurnResponse(Entry.from(turn.user()), Entry.from(turn.reply()));
     }
 

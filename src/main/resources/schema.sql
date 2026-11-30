@@ -166,6 +166,15 @@ CREATE TABLE message (
 );
 CREATE INDEX message_session_order_idx ON message (session_id, created_at, id);
 
+CREATE TABLE chat_turn_request (
+    session_id uuid NOT NULL REFERENCES consultation_session(id) ON DELETE CASCADE,
+    request_key uuid NOT NULL,
+    responding_to uuid,
+    user_id uuid NOT NULL REFERENCES message(id) ON DELETE CASCADE,
+    reply_id uuid NOT NULL REFERENCES message(id) ON DELETE CASCADE,
+    PRIMARY KEY (session_id, request_key)
+);
+
 CREATE TABLE profile_fact (
     id uuid PRIMARY KEY,
     session_id uuid NOT NULL REFERENCES consultation_session(id) ON DELETE CASCADE,

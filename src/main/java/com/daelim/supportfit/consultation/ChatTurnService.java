@@ -37,8 +37,17 @@ class ChatTurnService {
 
     @Transactional
     public Turn send(UUID id, String token, String content, UUID respondingTo) {
+        return send(id, token, content, respondingTo, null);
+    }
+
+    @Transactional
+    public Turn send(UUID id, String token, String content, UUID respondingTo, UUID key) {
         var session = sessions.requireOwnedSession(id, token);
         entities.refresh(session, LockModeType.PESSIMISTIC_WRITE);
+        if (key != null) {
+            var previous = replay(id, key, content, respondingTo);
+            if (previous != null) return previous;
+        }
         var history = messages.findBySessionOrderByCreatedAtAscIdAsc(session);
         HousingAnswer housing = null;
         if (respondingTo != null) {
@@ -67,7 +76,26 @@ class ChatTurnService {
                     state, savedUser.getId(), state);
             session.advanceProfileVersion();
         }
-        return new Turn(savedUser, messages.save(reply));
+        var turn = new Turn(savedUser, messages.save(reply));
+        if (key != null) {
+            messages.flush();
+            jdbc.update("insert into chat_turn_request(session_id,request_key,responding_to,user_id,reply_id) values(?,?,?,?,?)",
+                    id, key, respondingTo, savedUser.getId(), turn.reply().getId());
+        }
+        return turn;
+    }
+
+    private Turn replay(UUID id, UUID key, String content, UUID respondingTo) {
+        return jdbc.query("select user_id,reply_id,responding_to from chat_turn_request where session_id=? and request_key=?",
+                rs -> {
+                    if (!rs.next()) return null;
+                    var user = messages.findById(rs.getObject("user_id", UUID.class)).orElseThrow();
+                    if (!content.equals(user.getContent()) ||
+                            !java.util.Objects.equals(respondingTo, rs.getObject("responding_to", UUID.class))) {
+                        throw new ResponseStatusException(HttpStatus.CONFLICT, "IDEMPOTENCY_CONFLICT");
+                    }
+                    return new Turn(user, messages.findById(rs.getObject("reply_id", UUID.class)).orElseThrow());
+                }, id, key);
     }
 
     record Turn(ConsultationMessage user, ConsultationMessage reply) {}
