@@ -146,3 +146,13 @@ CREATE TABLE consultation_session (
 );
 CREATE INDEX consultation_session_expiry_idx ON consultation_session (expires_at);
 
+CREATE TABLE message (
+    id uuid PRIMARY KEY,
+    session_id uuid NOT NULL REFERENCES consultation_session (id) ON DELETE CASCADE,
+    role varchar(16) NOT NULL CHECK (role IN ('USER', 'ASSISTANT')),
+    content varchar(2000) NOT NULL CHECK (char_length(content) >= 1),
+    processing_status varchar(16) NOT NULL CHECK (processing_status IN ('PENDING', 'SUCCEEDED', 'FAILED')),
+    created_at timestamp with time zone NOT NULL
+);
+CREATE INDEX message_session_order_idx ON message (session_id, created_at, id);
+
