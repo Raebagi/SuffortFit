@@ -48,6 +48,8 @@ public class ConsultationMessage {
         return message;
     }
 
+    public Instant getCreatedAt() { return createdAt; }
+
     public UUID getId() { return id; }
     public String getContent() { return content; }
     public Role getRole() { return role; }

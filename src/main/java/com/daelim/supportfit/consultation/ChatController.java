@@ -1,0 +1,72 @@
+package com.daelim.supportfit.consultation;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.*;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/chat")
+public class ChatController {
+    private final ConsultationSessionService sessions;
+    private final ChatMessages messages;
+    private final String version;
+
+    public ChatController(ConsultationSessionService sessions, ChatMessages messages,
+            @Value("${supportfit.privacy-version}") String version) {
+        this.sessions = sessions;
+        this.messages = messages;
+        this.version = version;
+    }
+
+    @GetMapping("/policy")
+    public String policy() { return version; }
+
+    @PostMapping(value = "/sessions", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<UUID> start(@Valid @RequestBody ConsultationSessionController.CreateRequest request,
+            HttpServletRequest http) {
+        var consent = request.consent();
+        var session = sessions.create(consent.accepted(), consent.privacyVersion());
+        var cookie = ResponseCookie.from("supportfit_chat", session.sessionToken()).httpOnly(true)
+                .secure(http.isSecure()).sameSite("Strict").path("/chat/" + session.sessionId()).build();
+        return ResponseEntity.status(201).header(HttpHeaders.SET_COOKIE, cookie.toString())
+                .cacheControl(CacheControl.noStore()).body(session.sessionId());
+    }
+
+    @Transactional(readOnly = true)
+    @GetMapping("/{id}/messages")
+    public List<Entry> history(@PathVariable UUID id, @CookieValue(value="supportfit_chat", defaultValue="") String token) {
+        var session = sessions.requireOwnedSession(id, token);
+        return messages.findBySessionOrderByCreatedAtAscIdAsc(session).stream().map(Entry::from).toList();
+    }
+
+    @Transactional
+    @PostMapping(value="/{id}/messages", consumes=MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    public Entry send(@PathVariable UUID id, @CookieValue(value="supportfit_chat", defaultValue="") String token,
+            @Valid @RequestBody Input input) {
+        var session = sessions.requireOwnedSession(id, token);
+        return Entry.from(messages.save(ConsultationMessage.userInput(session, input.content(), Instant.now())));
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void erase(@PathVariable UUID id, @CookieValue(value="supportfit_chat", defaultValue="") String token) {
+        sessions.delete(id, token);
+    }
+
+    public record Input(@NotBlank @Size(max=2000) String content) {}
+    public record Entry(UUID id, ConsultationMessage.Role role, String content, Instant createdAt) {
+        static Entry from(ConsultationMessage message) {
+            return new Entry(message.getId(), message.getRole(), message.getContent(), message.getCreatedAt());
+        }
+    }
+}
+
