@@ -3,3 +3,6 @@ spring:
     hibernate:
       ddl-auto: validate
     open-in-view: false
+
+supportfit:
+  privacy-version: local-v1
