@@ -3,6 +3,8 @@ package com.daelim.supportfit.api.error;
 import java.util.List;
 import java.util.UUID;
 import com.daelim.supportfit.consultation.ConsultationSessionService.ConsentRequiredException;
+import com.daelim.supportfit.consultation.ConsultationSessionService.InvalidSessionException;
+import com.daelim.supportfit.consultation.ConsultationSessionService.SessionNotFoundException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import tools.jackson.databind.exc.MismatchedInputException;
@@ -53,7 +55,14 @@ public class ApiExceptionHandler {
                 "VALIDATION_ERROR", "입력값을 확인해주세요.", details, UUID.randomUUID().toString()));
     }
 
-    @ExceptionHandler(NoResourceFoundException.class)
+    @ExceptionHandler(InvalidSessionException.class)
+    public ResponseEntity<ApiErrorResponse> invalidSession() {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).header("WWW-Authenticate", "Bearer")
+                .body(new ApiErrorResponse(new ApiErrorResponse.ErrorBody(
+                        "INVALID_SESSION", "유효한 상담 세션이 필요합니다.", List.of(), UUID.randomUUID().toString())));
+    }
+
+    @ExceptionHandler({NoResourceFoundException.class, SessionNotFoundException.class})
     @ResponseStatus(HttpStatus.NOT_FOUND)
     public ApiErrorResponse resourceNotFound() {
         return new ApiErrorResponse(new ApiErrorResponse.ErrorBody(

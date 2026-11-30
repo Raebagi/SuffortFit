@@ -64,6 +64,10 @@ public class ConsultationSession {
         return expiresAt;
     }
 
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
     public boolean isExpiredAt(Instant time) {
         return !time.isBefore(expiresAt);
     }
