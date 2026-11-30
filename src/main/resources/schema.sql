@@ -146,6 +146,16 @@ CREATE TABLE consultation_session (
 );
 CREATE INDEX consultation_session_expiry_idx ON consultation_session (expires_at);
 
+CREATE TABLE sample_checklist (
+    session_id uuid PRIMARY KEY REFERENCES consultation_session(id) ON DELETE CASCADE,
+    version integer NOT NULL CHECK (version >= 1)
+);
+CREATE TABLE sample_checklist_done (
+    session_id uuid NOT NULL REFERENCES sample_checklist(session_id) ON DELETE CASCADE,
+    item_key varchar(32) NOT NULL,
+    PRIMARY KEY (session_id, item_key)
+);
+
 CREATE TABLE message (
     id uuid PRIMARY KEY,
     session_id uuid NOT NULL REFERENCES consultation_session (id) ON DELETE CASCADE,
