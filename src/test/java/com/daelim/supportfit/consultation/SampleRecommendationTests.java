@@ -6,6 +6,20 @@ import org.junit.jupiter.params.provider.CsvSource;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class SampleRecommendationTests {
+    @org.junit.jupiter.api.Test
+    void filtersByInterestWithoutChangingEligibility() {
+        var age = new ChatAgeProfile.View(1, 25, "CONFIRMED", ChatAgeProfile.Basis.INTERNATIONAL,
+                SampleRecommendation.AGE_DATE);
+        var housing = new ChatAgeProfile.Housing("CONFIRMED", "JEONSE");
+        var unfiltered = new ChatAgeProfile.Summary(age, housing, java.util.List.of());
+        var mixed = new ChatAgeProfile.Summary(age, housing,
+                java.util.List.of(InterestProfile.Field.EMPLOYMENT, InterestProfile.Field.HOUSING));
+        var employment = new ChatAgeProfile.Summary(age, housing, java.util.List.of(InterestProfile.Field.EMPLOYMENT));
+        assertThat(unfiltered.getMatchingSamples()).containsExactly(unfiltered.getSampleRecommendation());
+        assertThat(mixed.getMatchingSamples()).isEqualTo(unfiltered.getMatchingSamples());
+        assertThat(mixed.getMatchingSamples().get(0).status()).isEqualTo("조건 불일치");
+        assertThat(employment.getMatchingSamples()).isEmpty();
+    }
     @ParameterizedTest
     @CsvSource({
         "19,CONFIRMED,2026-12-01,MONTHLY_RENT,조건 충족 가능",

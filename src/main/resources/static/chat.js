@@ -102,9 +102,12 @@ byId("interest-edit").onsubmit = async event => {
 async function refreshProfile() {
     const profile = await (await request("/chat/" + id + "/profile-summary")).json();
     for (const box of interestBoxes) box.checked = profile.interests.includes(box.value);
-    const sample = profile.sampleRecommendation;
-    byId("sample-status").textContent = sample.status;
-    byId("sample-reasons").replaceChildren(...sample.reasons.map(reason => {
+    const [sample] = profile.matchingSamples;
+    byId("housing-sample").hidden = !sample;
+    byId("sample-empty").hidden = Boolean(sample);
+    if (!sample) byId("checklist").open = false;
+    byId("sample-status").textContent = sample?.status ?? "";
+    byId("sample-reasons").replaceChildren(...(sample?.reasons ?? []).map(reason => {
         const item = document.createElement("li");
         item.textContent = reason;
         return item;
