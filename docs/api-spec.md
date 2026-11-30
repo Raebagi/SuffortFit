@@ -1,6 +1,6 @@
 # API 명세서
 
-v0.1 · 상담 생성(`POST /api/v1/sessions`)은 구현됐다. 나머지 엔드포인트는 구현 예정 계약이다.
+v0.1 · 상담 생성(`POST /api/v1/sessions`)과 조회(`GET /api/v1/sessions/{sid}`)를 구현했다. 나머지 엔드포인트는 구현 예정 계약이다.
 
 ## 1. 공통 규약
 

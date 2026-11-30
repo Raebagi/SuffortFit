@@ -45,6 +45,25 @@ public class ConsultationSessionService {
         }
     }
 
+    @Transactional(readOnly = true)
+    public SessionDetails get(UUID id, String token) {
+        var session = sessions.findByTokenHash(hash(token))
+                .filter(candidate -> !candidate.isExpiredAt(Instant.now()))
+                .orElseThrow(InvalidSessionException::new);
+        if (!session.getId().equals(id)) {
+            throw new SessionNotFoundException();
+        }
+        return new SessionDetails(id, "ACTIVE", session.getProfileVersion(),
+                session.getCreatedAt(), session.getExpiresAt());
+    }
+
+    public record SessionDetails(UUID sessionId, String status, int profileVersion,
+                                 Instant createdAt, Instant expiresAt) {}
+
+    public static class InvalidSessionException extends RuntimeException {}
+
+    public static class SessionNotFoundException extends RuntimeException {}
+
     public record CreatedSession(UUID sessionId, String sessionToken, int profileVersion, Instant expiresAt) {
         @Override
         public String toString() {
