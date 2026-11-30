@@ -60,6 +60,10 @@ public class ConsultationSession {
         return profileVersion;
     }
 
+    public Instant getExpiresAt() {
+        return expiresAt;
+    }
+
     public boolean isExpiredAt(Instant time) {
         return !time.isBefore(expiresAt);
     }
