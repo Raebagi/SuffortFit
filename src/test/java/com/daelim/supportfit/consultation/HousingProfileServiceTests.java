@@ -1,0 +1,41 @@
+package com.daelim.supportfit.consultation;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.web.server.ResponseStatusException;
+import static org.assertj.core.api.Assertions.*;
+
+@SpringBootTest(properties="supportfit.privacy-version=test")
+class HousingProfileServiceTests {
+    @Autowired ConsultationSessionService sessions;
+    @Autowired ChatTurnService turns;
+    @Autowired ChatAgeProfile profiles;
+    @Autowired HousingProfileService housing;
+    @Autowired SampleChecklist checklist;
+    @Autowired ChatMessages messages;
+
+    @Test
+    void revisesRecommendationWithoutRewritingHistoryOrPreparation() {
+        var owner = sessions.create(true, "test");
+        var id = owner.sessionId();
+        var token = owner.sessionToken();
+        var prompt = turns.send(id, token, "자취해요").reply();
+        var original = turns.send(id, token, "전세", prompt.getId()).user();
+        var progress = checklist.set(id, token, SampleChecklist.Item.REVIEW, true, 1);
+        var before = profiles.summary(id, token);
+        int version = before.age().profileVersion();
+        assertThat(before.getSampleRecommendation().status()).isEqualTo("조건 불일치");
+        housing.revise(id, token, version, HousingAnswer.MONTHLY_RENT);
+        var after = profiles.summary(id, token);
+        assertThat(after.housing().value()).isEqualTo("MONTHLY_RENT");
+        assertThat(after.getSampleRecommendation().status()).isEqualTo("추가 확인 필요");
+        assertThatThrownBy(() -> housing.revise(id, token, version, HousingAnswer.OWNED))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThat(messages.findById(original.getId()).orElseThrow().getContent()).isEqualTo("전세");
+        assertThat(checklist.get(id, token)).isEqualTo(progress);
+        housing.revise(id, token, after.age().profileVersion(), HousingAnswer.UNKNOWN);
+        assertThat(profiles.summary(id, token).housing()).isEqualTo(new ChatAgeProfile.Housing("UNKNOWN", null));
+        sessions.delete(id, token);
+    }
+}

@@ -28,4 +28,8 @@ enum HousingAnswer {
     String state() {
         return this == UNKNOWN || this == SKIPPED ? name() : "CONFIRMED";
     }
+
+    String jsonValue() {
+        return "CONFIRMED".equals(state()) ? "\"" + name() + "\"" : null;
+    }
 }

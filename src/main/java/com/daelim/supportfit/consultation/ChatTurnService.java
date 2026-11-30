@@ -63,7 +63,7 @@ class ChatTurnService {
             jdbc.update("""
                     insert into profile_fact(id,session_id,field_key,value_json,state,source_message_id,confirmed_at)
                     values(?,?,'housingType',? format json,?,?,case when ?='CONFIRMED' then current_timestamp else null end)
-                    """, UUID.randomUUID(), id, "CONFIRMED".equals(state) ? "\"" + housing.name() + "\"" : null,
+                    """, UUID.randomUUID(), id, housing.jsonValue(),
                     state, savedUser.getId(), state);
             session.advanceProfileVersion();
         }

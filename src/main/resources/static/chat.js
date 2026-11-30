@@ -58,6 +58,24 @@ function renderAge(view) {
 }
 const housingNames = {MONTHLY_RENT:"월세", JEONSE:"전세", OWNED:"자가", OTHER:"그 외 거주 형태"};
 const missingText = {UNKNOWN:"잘 모르겠어요", SKIPPED:"건너뜀"};
+for (const [value, label] of Object.entries({...housingNames, ...missingText})) {
+    byId("housing-choice").add(new Option(label, value));
+}
+byId("housing-edit").onsubmit = async event => {
+    event.preventDefault();
+    const button = event.currentTarget.querySelector("button");
+    button.disabled = true;
+    try {
+        const options = jsonPost({expectedProfileVersion:ageVersion, answer:byId("housing-choice").value});
+        options.method = "PATCH";
+        await request("/chat/" + id + "/housing", options);
+        await refreshProfile();
+        byId("notice").textContent = "주거 유형을 수정하고 추천 결과를 갱신했습니다.";
+    } catch (error) {
+        report(error);
+        if (id) try { await refreshProfile(); } catch (refreshError) { report(refreshError); }
+    } finally { button.disabled = false; }
+};
 function describeAge(age) {
     if (!age.state) return "아직 입력하지 않았습니다.";
     if (missingText[age.state]) return missingText[age.state];
@@ -78,6 +96,8 @@ async function refreshProfile() {
     renderAge(profile.age);
     byId("summary-age").textContent = describeAge(profile.age);
     const housing = profile.housing;
+    byId("housing-edit").hidden = !housing;
+    byId("housing-choice").value = housing?.value ?? housing?.state ?? "";
     byId("summary-housing").textContent = housing?.state === "CONFIRMED"
         ? housingNames[housing.value] + " · 확인됨" : missingText[housing?.state] ?? "아직 입력하지 않았습니다.";
 }
@@ -107,6 +127,7 @@ function showChat(active) {
     byId("consent").hidden = active;
 }
 function reset() {
+    byId("housing-edit").hidden = true;
     checklistLoad++;
     byId("checklist").open = false;
     byId("check-items").replaceChildren();

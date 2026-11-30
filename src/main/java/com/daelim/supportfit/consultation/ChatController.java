@@ -20,14 +20,16 @@ public class ChatController {
     private final ChatTurnService turns;
     private final String version;
     private final ChatAgeProfile ageProfile;
+    private final HousingProfileService housingProfile;
 
     public ChatController(ConsultationSessionService sessions, ChatMessages messages, ChatTurnService turns,
-            ChatAgeProfile ageProfile, @Value("${supportfit.privacy-version}") String version) {
+            ChatAgeProfile ageProfile, HousingProfileService housingProfile, @Value("${supportfit.privacy-version}") String version) {
         this.sessions = sessions;
         this.messages = messages;
         this.turns = turns;
         this.version = version;
         this.ageProfile = ageProfile;
+        this.housingProfile = housingProfile;
     }
 
     @GetMapping("/policy")
@@ -83,6 +85,15 @@ public class ChatController {
     }
 
     public record Input(@NotBlank @Size(max=2000) String content, UUID respondingTo) {}
+    public record HousingChange(@jakarta.validation.constraints.Min(1) int expectedProfileVersion,
+                                @jakarta.validation.constraints.NotNull HousingAnswer answer) {}
+
+    @PatchMapping(value="/{id}/housing", consumes=MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void reviseHousing(@PathVariable UUID id, @CookieValue(value="supportfit_chat", defaultValue="") String token,
+            @Valid @RequestBody HousingChange change) {
+        housingProfile.revise(id, token, change.expectedProfileVersion(), change.answer());
+    }
     public record TurnResponse(@com.fasterxml.jackson.annotation.JsonUnwrapped Entry user, Entry reply) {}
     public record Entry(UUID id, ConsultationMessage.Role role, String content, Instant createdAt, List<String> choices) {
         static Entry from(ConsultationMessage message) {
