@@ -229,6 +229,8 @@ CREATE TABLE notice_discovery_candidate (
     external_id varchar(64) NOT NULL,
     title text NOT NULL,
     official_url text NOT NULL,
+    review_state varchar(16) NOT NULL DEFAULT 'PENDING' CHECK (review_state IN ('PENDING','SELECTED','EXCLUDED')),
+    revision integer NOT NULL DEFAULT 1,
     first_seen_at timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
     last_seen_at timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY(source_id, external_id)
