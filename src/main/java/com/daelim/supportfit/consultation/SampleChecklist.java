@@ -15,7 +15,11 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 class SampleChecklist {
     enum Item {
-        AGE("공고 기준일의 만 나이 확인"), RENT("월세 계약 내용 확인"), GOAL("워크숍에서 연습할 취업 목표 정리"), REVIEW("준비한 내용 다시 검토");
+        AGE("공고 기준일의 만 나이 확인"), RENT("월세 계약 내용 확인"), GOAL("워크숍에서 연습할 취업 목표 정리"), REVIEW("준비한 내용 다시 검토"),
+        PERIOD("원문에서 접수 기간과 마감일 확인"),
+        HOUSEHOLD("첨부 공고문에서 청년가구·원가구 소득 및 재산 기준 확인"),
+        DOCUMENTS("첨부 공고문에서 내 상황에 필요한 제출 서류 확인"),
+        CHANNEL("신청 경로 확인 · 복지로 또는 관할 동 행정복지센터");
         final String label;
         Item(String label) { this.label = label; }
     }
@@ -26,8 +30,10 @@ class SampleChecklist {
     private final ConsultationSessionService sessions;
     private final EntityManager entities;
     private final JdbcTemplate jdbc;
+    private final RentAnswerRepository rentNotice;
 
-    SampleChecklist(ConsultationSessionService sessions, EntityManager entities, JdbcTemplate jdbc) {
+    SampleChecklist(ConsultationSessionService sessions, EntityManager entities, JdbcTemplate jdbc, RentAnswerRepository rentNotice) {
+        this.rentNotice = rentNotice;
         this.sessions = sessions;
         this.entities = entities;
         this.jdbc = jdbc;
@@ -46,6 +52,10 @@ class SampleChecklist {
 
     private View view(UUID id, String program) {
         var items = switch (program) {
+            case "ansan-rent-2026-v2" -> {
+                rentNotice.requireAvailable();
+                yield List.of(Item.PERIOD, Item.HOUSEHOLD, Item.DOCUMENTS, Item.CHANNEL);
+            }
             case "rent" -> List.of(Item.AGE, Item.RENT, Item.REVIEW);
             case "career-workshop" -> List.of(Item.AGE, Item.GOAL, Item.REVIEW);
             default -> throw new ResponseStatusException(HttpStatus.NOT_FOUND);

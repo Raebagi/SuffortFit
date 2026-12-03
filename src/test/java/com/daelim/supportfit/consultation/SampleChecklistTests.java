@@ -12,6 +12,21 @@ class SampleChecklistTests {
     @Autowired ConsultationSessionService sessions;
 
     @Test
+    void officialPreparationIsRestoredIndependentlyOfPractice() {
+        var owner = sessions.create(true, "test");
+        var id = owner.sessionId();
+        var token = owner.sessionToken();
+        String program = "ansan-rent-2026-v2";
+        var saved = checklist.set(id, token, program, SampleChecklist.Item.DOCUMENTS, true, 1);
+        assertThat(saved.steps()).hasSize(4);
+        assertThat(checklist.get(id, token, program)).isEqualTo(saved);
+        assertThat(saved.steps()).filteredOn(SampleChecklist.Step::done)
+                .extracting(SampleChecklist.Step::key).containsExactly(SampleChecklist.Item.DOCUMENTS);
+        assertThat(checklist.get(id, token).steps()).noneMatch(SampleChecklist.Step::done);
+        sessions.delete(id, token);
+    }
+
+    @Test
     void restoresProgressAndRejectsStaleOrForeignChanges() {
         var owner = sessions.create(true, "test");
         var other = sessions.create(true, "test");

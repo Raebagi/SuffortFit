@@ -7,7 +7,7 @@ import jakarta.validation.constraints.NotNull;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/chat/{id}/sample-checklist")
+@RequestMapping({"/chat/{id}/checklist", "/chat/{id}/sample-checklist"})
 class SampleChecklistController {
     private final SampleChecklist checklist;
     SampleChecklistController(SampleChecklist checklist) { this.checklist = checklist; }
