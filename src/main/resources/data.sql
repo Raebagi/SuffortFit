@@ -17,3 +17,28 @@ VALUES ('00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-00000000
 
 UPDATE program SET current_version_id='00000000-0000-4000-8000-000000000003'
 WHERE id='00000000-0000-4000-8000-000000000002';
+
+-- Second review: retain the original version and attach source-grounded summaries to version 2.
+INSERT INTO evidence_chunk(id,program_version_id,ordinal,text)
+SELECT '00000000-0000-4000-8000-000000000004',id,1,raw_text FROM program_version WHERE version_number=1
+AND id='00000000-0000-4000-8000-000000000003';
+
+INSERT INTO program_version(id,program_id,version_number,content_hash,title,agency,category,raw_text,
+    official_url,period_type,start_date,end_date,timezone,verification_status,requirements_complete,last_verified_at)
+SELECT '00000000-0000-4000-8000-000000000005',program_id,2,
+    RAWTOHEX(HASH('SHA-256',STRINGTOUTF8(raw_text || CHAR(10) || extract_text))),title,agency,category,
+    raw_text || CHAR(10) || extract_text,official_url,period_type,start_date,end_date,timezone,
+    'REVIEWED',false,TIMESTAMP WITH TIME ZONE '2026-12-04 02:42:00+09:00'
+FROM program_version CROSS JOIN (VALUES ('온라인 신청(복지로), 오프라인 신청(관할동 행정복지센터)')) AS reviewed(extract_text)
+WHERE id='00000000-0000-4000-8000-000000000003';
+
+INSERT INTO evidence_chunk(id,program_version_id,ordinal,text) VALUES
+('00000000-0000-4000-8000-000000000006','00000000-0000-4000-8000-000000000005',1,
+ '지원 대상 요약 · 2026년 신청 가능 출생연도는 1991~2007년입니다. 부모와 따로 거주하는 무주택 청년을 대상으로 하며 청년가구와 원가구의 소득·재산 요건도 확인합니다.'),
+('00000000-0000-4000-8000-000000000007','00000000-0000-4000-8000-000000000005',2,
+ '지원 내용 요약 · 임차료를 월 최대 20만 원까지, 최장 24개월 지원합니다. 공고에는 생애 1회 지원으로 안내되어 있습니다.'),
+('00000000-0000-4000-8000-000000000008','00000000-0000-4000-8000-000000000005',3,
+ '신청 방법 요약 · 복지로에서 온라인으로 신청하거나 관할 동 행정복지센터를 방문하는 방식입니다. 제출 서류는 원문의 첨부 공고문에서 확인하세요.');
+
+UPDATE program SET current_version_id='00000000-0000-4000-8000-000000000005'
+WHERE id='00000000-0000-4000-8000-000000000002';
