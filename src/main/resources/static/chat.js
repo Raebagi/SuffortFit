@@ -66,6 +66,9 @@ byId("official-panel").ontoggle = async () => {
                 article.append(check);
             }
             article.append(noticeDetails(notice.versionId));
+            if (id && notice.versionId === "00000000-0000-4000-8000-000000000005") {
+                article.append(rentReviewPanel(notice, id));
+            }
             return article;
         }));
         if (!notices.length) panel.textContent = "확인한 공식 공고가 없습니다.";
@@ -244,6 +247,8 @@ const timeFormat = new Intl.DateTimeFormat("ko-KR", {hour:"numeric", minute:"2-d
 const dateFormat = new Intl.DateTimeFormat("ko-KR", {dateStyle:"long"});
 
 function showChat(active) {
+    byId("official-panel").open = false;
+    byId("official-notices").replaceChildren();
     byId("profile-summary").hidden = !active;
     byId("composer").hidden = !active;
     byId("erase").hidden = !active;
