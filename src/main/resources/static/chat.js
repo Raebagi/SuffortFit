@@ -83,7 +83,7 @@ function bindChecklist(panel, program) {
     const progress = panel.querySelector('[role=status]');
     const items = panel.querySelector('.check-items');
     let checklistLoad = 0;
-    const checklistUrl = (suffix = "") => "/chat/" + id + "/sample-checklist" + suffix + "?program=" + program;
+    const checklistUrl = (suffix = "") => "/chat/" + id + "/checklist" + suffix + "?program=" + program;
     function renderChecklist(view) {
         progress.textContent = view.steps.filter(step => step.done).length + " / " + view.steps.length + "개 준비 완료";
         items.replaceChildren(...view.steps.map(step => {
