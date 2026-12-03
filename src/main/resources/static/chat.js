@@ -40,6 +40,14 @@ function noticeDetails(versionId, sessionId = null) {
                 hint.textContent = "원문에서 제출 서류를 확인하세요.";
                 content.append(hint);
             }
+            if (detail.applicationUrl) {
+                const link = document.createElement("a");
+                link.href = detail.applicationUrl;
+                link.target = "_blank";
+                link.rel = "noopener noreferrer";
+                link.textContent = "공식 신청처에서 확인 · " + new URL(link.href).hostname;
+                content.append(link);
+            }
             loaded = true;
         } catch {
             content.textContent = "상세 내용을 불러오지 못했습니다. 접었다가 다시 열어주세요.";

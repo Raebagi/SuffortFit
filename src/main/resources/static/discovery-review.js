@@ -88,6 +88,19 @@ function publicationForm(candidate) {
         documents.setCustomValidity(lines.length > 30 || lines.some(line => line.length > 200)
             ? "서류는 최대 30개, 각 줄은 200자까지 입력하세요." : "");
     };
+    const applicationUrl = field("applicationUrl","원문에서 확인한 공식 신청 링크 (선택)",document.createElement("input"));
+    applicationUrl.required = false;
+    applicationUrl.type = "url";
+    applicationUrl.maxLength = 2048;
+    applicationUrl.placeholder = "https://";
+    applicationUrl.oninput = () => {
+        let valid = !applicationUrl.value;
+        try {
+            const url = new URL(applicationUrl.value);
+            valid = url.protocol === "https:" && !url.username && !url.password;
+        } catch { /* Empty is allowed. */ }
+        applicationUrl.setCustomValidity(valid ? "" : "공식 신청처의 HTTPS 주소를 입력하세요.");
+    };
     const dated = document.createElement("input");
     dated.type = "checkbox";
     const toggle = document.createElement("label");
