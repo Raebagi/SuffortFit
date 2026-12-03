@@ -11,10 +11,10 @@ class SampleRecommendationTests {
         var age = new ChatAgeProfile.View(1, 25, "CONFIRMED", ChatAgeProfile.Basis.INTERNATIONAL,
                 SampleRecommendation.AGE_DATE);
         var housing = new ChatAgeProfile.Housing("CONFIRMED", "JEONSE");
-        var unfiltered = new ChatAgeProfile.Summary(age, housing, java.util.List.of());
+        var unfiltered = new ChatAgeProfile.Summary(age, housing, java.util.List.of(), null);
         var mixed = new ChatAgeProfile.Summary(age, housing,
-                java.util.List.of(InterestProfile.Field.EMPLOYMENT, InterestProfile.Field.HOUSING));
-        var employment = new ChatAgeProfile.Summary(age, housing, java.util.List.of(InterestProfile.Field.EMPLOYMENT));
+                java.util.List.of(InterestProfile.Field.EMPLOYMENT, InterestProfile.Field.HOUSING), null);
+        var employment = new ChatAgeProfile.Summary(age, housing, java.util.List.of(InterestProfile.Field.EMPLOYMENT), null);
         assertThat(unfiltered.getMatchingSamples()).extracting(SampleRecommendation::programKey)
                 .containsExactly("rent", "career-workshop");
         assertThat(mixed.getMatchingSamples()).isEqualTo(unfiltered.getMatchingSamples());
@@ -24,7 +24,7 @@ class SampleRecommendationTests {
             assertThat(sample.status()).isEqualTo("조건 충족 가능");
             assertThat(sample.reasons()).hasSize(1);
         });
-        assertThat(new ChatAgeProfile.Summary(age, housing, java.util.List.of(InterestProfile.Field.EDUCATION))
+        assertThat(new ChatAgeProfile.Summary(age, housing, java.util.List.of(InterestProfile.Field.EDUCATION), null)
                 .getMatchingSamples()).isEmpty();
     }
     @ParameterizedTest
@@ -41,7 +41,7 @@ class SampleRecommendationTests {
     void evaluatesBothRequiredConditions(int years, String state, LocalDate date, String type, String expected) {
         var age = new ChatAgeProfile.View(1, years, state, ChatAgeProfile.Basis.INTERNATIONAL, date);
         var housing = type == null ? null : new ChatAgeProfile.Housing("CONFIRMED", type);
-        var result = SampleRecommendation.evaluate(new ChatAgeProfile.Summary(age, housing, java.util.List.of()));
+        var result = SampleRecommendation.evaluate(new ChatAgeProfile.Summary(age, housing, java.util.List.of(), null));
         assertThat(result.status()).isEqualTo(expected);
         assertThat(result.reasons()).hasSize(2);
     }

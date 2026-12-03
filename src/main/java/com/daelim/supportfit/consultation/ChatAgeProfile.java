@@ -21,8 +21,10 @@ class ChatAgeProfile {
     private final EntityManager entities;
 
     private final InterestProfile interests;
+    private final RegionProfile regions;
 
-    ChatAgeProfile(JdbcTemplate jdbc, ConsultationSessionService sessions, EntityManager entities, InterestProfile interests) {
+    ChatAgeProfile(JdbcTemplate jdbc, ConsultationSessionService sessions, EntityManager entities, InterestProfile interests, RegionProfile regions) {
+        this.regions = regions;
         this.interests = interests;
         this.jdbc = jdbc;
         this.sessions = sessions;
@@ -30,6 +32,7 @@ class ChatAgeProfile {
     }
 
     void propose(ConsultationSession session, ConsultationMessage input) {
+        regions.propose(session, input);
         var matches = AGE.matcher(input.getContent());
         if (!matches.find()) return;
         int years = Integer.parseInt(matches.group(1));
@@ -55,11 +58,11 @@ class ChatAgeProfile {
                 select state, trim(both '"' from cast(value_json as varchar))
                 from profile_fact where session_id=? and field_key='housingType'
                 """, rs -> rs.next() ? new Housing(rs.getString(1), rs.getString(2)) : null, id);
-        return new Summary(view(session), housing, interests.read(id));
+        return new Summary(view(session), housing, interests.read(id), regions.read(id));
     }
 
     record Housing(String state, String value) {}
-    record Summary(View age, Housing housing, java.util.List<InterestProfile.Field> interests) {
+    record Summary(View age, Housing housing, java.util.List<InterestProfile.Field> interests, RegionProfile.View region) {
         public SampleRecommendation getSampleRecommendation() { return SampleRecommendation.evaluate(this); }
 
         public java.util.List<SampleRecommendation> getMatchingSamples() {
