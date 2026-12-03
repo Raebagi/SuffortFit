@@ -14,12 +14,15 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 class SampleChecklist {
+    static final UUID INTERVIEW_VERSION = UUID.fromString("00000000-0000-4000-8000-000000000013");
     enum Item {
         AGE("공고 기준일의 만 나이 확인"), RENT("월세 계약 내용 확인"), GOAL("워크숍에서 연습할 취업 목표 정리"), REVIEW("준비한 내용 다시 검토"),
         PERIOD("원문에서 접수 기간과 마감일 확인"),
         HOUSEHOLD("첨부 공고문에서 청년가구·원가구 소득 및 재산 기준 확인"),
         DOCUMENTS("첨부 공고문에서 내 상황에 필요한 제출 서류 확인"),
-        CHANNEL("신청 경로 확인 · 복지로 또는 관할 동 행정복지센터");
+        CHANNEL("신청 경로 확인 · 복지로 또는 관할 동 행정복지센터"),
+        INTERVIEW("면접일과 회사 정보 준비"), JOB_ID("고용24 구직인증번호 확인"),
+        BUDGET("시청 게시판에서 예산과 신청 가능 일정 확인");
         final String label;
         Item(String label) { this.label = label; }
     }
@@ -52,6 +55,10 @@ class SampleChecklist {
 
     private View view(UUID id, String program) {
         var items = switch (program) {
+            case "ansan-interview-2026-v1" -> {
+                rentNotice.requireAvailable(INTERVIEW_VERSION);
+                yield List.of(Item.INTERVIEW, Item.JOB_ID, Item.BUDGET);
+            }
             case "ansan-rent-2026-v2" -> {
                 rentNotice.requireAvailable();
                 yield List.of(Item.PERIOD, Item.HOUSEHOLD, Item.DOCUMENTS, Item.CHANNEL);

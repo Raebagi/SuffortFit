@@ -13,11 +13,14 @@ import static org.assertj.core.api.Assertions.*;
 @Transactional
 class OfficialNoticeDetailTests {
     @Autowired OfficialNoticeController notices;
+    private OfficialNoticeCatalog.Notice rentNotice() {
+        return notices.notices().stream().filter(n -> n.category().equals("HOUSING")).findFirst().orElseThrow();
+    }
     @Autowired JdbcTemplate jdbc;
 
     @Test
     void returnsOrderedEvidenceForPublishedVersionOnly() {
-        var notice = notices.notices().get(0);
+        var notice = rentNotice();
         var detail = notices.detail(notice.versionId());
         assertThat(detail.officialUrl()).isEqualTo(notice.officialUrl());
         assertThat(detail.evidence()).hasSize(3);
