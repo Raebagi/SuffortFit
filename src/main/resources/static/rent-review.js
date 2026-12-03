@@ -26,6 +26,11 @@ function rentReviewPanel(notice, sessionId) {
             if (id !== sessionId || !panel.isConnected) return;
             revision = view.revision;
             view.entries.forEach(append);
+            if (view.entries.length) {
+                const evaluation = panel.closest("article")?.querySelector(".personal-assessment");
+                if (evaluation) evaluation.textContent = [view.result.status, ...view.result.reasons].join(" · ");
+                if (document.getElementById("review-history").open) loadReviewHistory();
+            }
             if (revision === 0) {
                 panel.replaceChildren();
                 button("내 정보로 공고 조건 확인", () => update("START"));
@@ -53,21 +58,7 @@ function rentReviewPanel(notice, sessionId) {
                     button(label, () => update(result.next, value));
                 }
             } else {
-                const checklist = document.createElement("details");
-                const summary = document.createElement("summary");
-                summary.textContent = "신청 준비 체크리스트";
-                const source = document.createElement("a");
-                source.href = notice.officialUrl;
-                source.textContent = "안산시 원문과 첨부 공고문 확인";
-                source.target = "_blank";
-                source.rel = "noopener noreferrer";
-                const progress = document.createElement("p");
-                progress.setAttribute("role", "status");
-                const items = document.createElement("div");
-                items.className = "check-items";
-                checklist.append(summary, source, progress, items);
-                panel.append(checklist);
-                bindChecklist(checklist, "ansan-rent-2026-v2");
+                panel.append(preparationChecklist(notice, "ansan-rent-2026-v2"));
 
             }
             button("답변 처음부터 수정", () => update("START"));
@@ -79,4 +70,23 @@ function rentReviewPanel(notice, sessionId) {
     }
     update();
     return panel;
+}
+
+function preparationChecklist(notice, program) {
+    const checklist = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = "신청 준비 체크리스트";
+    const source = document.createElement("a");
+    source.href = notice.officialUrl;
+    source.textContent = "안산시 공식 안내 확인";
+    source.target = "_blank";
+    source.rel = "noopener noreferrer";
+    const progress = document.createElement("p");
+    progress.setAttribute("role", "status");
+    const items = document.createElement("div");
+    items.className = "check-items";
+    checklist.append(summary, source, progress, items);
+
+    bindChecklist(checklist, program);
+    return checklist;
 }

@@ -156,3 +156,9 @@ stale은 저장하지 않고 현재 profile_version과 공고 최신 버전으�
 - 공개 공고·출처 FK는 기본 RESTRICT로 과거 근거 손실을 방지한다. 공고 중단은 삭제 대신 노출 정책으로 처리한다.
 - profile_version·application.version은 낙관적 잠금에 사용한다. 항목 변경도 부모 application.version을 증가시킨다.
 - 개인정보 없는 운영 지표만 상담 삭제 이후 남긴다. 별도 사용자 계정·로그인 비밀번호 테이블은 MVP에 없다.
+
+## H2 로컬 구현의 공고 판단 이력
+
+월세 상담이 한 번의 조건 판단을 마칠 때 rent_review_snapshot에 행을 추가한다. 기본 키는 상담 ID와 답변 revision이다. profile_version과 notice_version은 판단 당시 사용자 프로필과 공고를 가리킨다. result_status, reasons, evaluated_at을 보관한다. 다시 조회하면 최신 프로필·공고·답변과 비교해 stale을 계산한다. 상담 삭제 시 외래 키의 ON DELETE CASCADE로 이력도 삭제된다.
+
+지역은 profile_fact의 region 필드로 저장하며 PROPOSED, CONFIRMED, SKIPPED를 구분한다. 공고의 지역 범위는 program_region으로 연결한다.

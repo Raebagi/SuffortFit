@@ -8,6 +8,11 @@
   <details id="profile-summary" hidden><summary>내 상담 정보</summary>
     <dl><dt>나이</dt><dd id="summary-age">아직 입력하지 않았습니다.</dd>
         <dt>주거 유형</dt><dd id="summary-housing">아직 입력하지 않았습니다.</dd></dl>
+    <form id="region-edit"><label for="region-choice">공고를 찾을 거주 지역</label>
+      <span id="region-state"></span>
+      <select id="region-choice" required><option value="">선택해주세요</option><option value="ANSAN">안산시</option>
+      <option value="OTHER">그 외 지역</option><option value="SKIP">지역 확인 건너뛰기</option></select>
+      <button>지역 저장</button></form>
     <form id="interest-edit"><fieldset><legend>관심 분야 (복수 선택)</legend>
       <label><input type="checkbox" value="HOUSING">주거</label>
       <label><input type="checkbox" value="EMPLOYMENT">취업</label>
@@ -18,7 +23,8 @@
     <form id="housing-edit" hidden><label for="housing-choice">주거 유형 변경</label>
       <select id="housing-choice" required></select><button>저장</button></form>
   </details>
-  <details id="official-panel"><summary>공식 공고 확인</summary><div id="official-notices" aria-live="polite"></div></details>
+  <details id="official-panel"><summary id="official-heading">공식 공고 확인</summary><div id="official-notices" aria-live="polite"></div></details>
+  <details id="review-history" hidden><summary>이전 공고 판단 기록</summary><div id="review-records" aria-live="polite"></div></details>
   <details id="sample-panel" hidden><summary>연습 공고 추천</summary>
     <p id="sample-empty" hidden>선택한 관심 분야에 등록된 연습 공고가 없습니다. 현재 주거·취업 분야에 각각 1건이 있습니다.</p>
     <div id="housing-sample">

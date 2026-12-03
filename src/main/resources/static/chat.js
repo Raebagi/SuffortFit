@@ -29,14 +29,19 @@ function noticeDetails(versionId) {
     };
     return details;
 }
-byId("official-panel").ontoggle = async () => {
+let noticeRequest = 0;
+async function loadNotices() {
     if (!byId("official-panel").open) return;
     const panel = byId("official-notices");
+    const sequence = ++noticeRequest;
+    const sessionId = id;
     try {
-        const response = await fetch("/api/v1/official-notices");
+        const response = await fetch(sessionId ? "/chat/" + sessionId + "/official-matches" : "/api/v1/official-notices", {cache:"no-store"});
         if (!response.ok) throw new Error();
-        const notices = await response.json();
-        panel.replaceChildren(...notices.map(notice => {
+        const data = await response.json();
+        if (sequence !== noticeRequest || sessionId !== id) return;
+        const notices = sessionId ? data.candidates : data.map(notice => ({notice}));
+        panel.replaceChildren(...notices.map(({notice, assessment, reasons, guided}) => {
             const article = document.createElement("article");
             const link = document.createElement("a");
             link.href = notice.officialUrl;
@@ -49,10 +54,16 @@ byId("official-panel").ontoggle = async () => {
                 UNAVAILABLE: "공식 사이트에 연결하지 못했습니다.",
                 UNREADABLE: "원문에서 공고 번호와 신청 기간을 확인할 수 없었습니다."
             }[notice.periodCheckResult];
-            period.textContent = notice.status + (warning ? " · 기존 확인 기간 " : " · ") + notice.start + " ~ " + notice.end;
+            period.textContent = notice.status + (warning ? " · 기존 확인 기간 " : " · ") + (notice.start ?? "시작일 확인 필요") + " ~ " + (notice.end ?? "종료일 미정");
             const source = document.createElement("small");
             source.textContent = notice.agency + " · 원문 확인 " + new Date(notice.verifiedAt).toLocaleString("ko-KR", {timeZone:"Asia/Seoul"}) + " (한국시간)";
             article.append(link, period, source);
+            if (assessment) {
+                const evaluation = document.createElement("p");
+                evaluation.className = "personal-assessment";
+                evaluation.textContent = [assessment, ...reasons].join(" · ");
+                article.append(evaluation);
+            }
             if (warning) {
                 const message = document.createElement("p");
                 message.textContent = warning + " (확인 시도 " + new Date(notice.periodAttemptedAt)
@@ -66,14 +77,18 @@ byId("official-panel").ontoggle = async () => {
                 article.append(check);
             }
             article.append(noticeDetails(notice.versionId));
-            if (id && notice.versionId === "00000000-0000-4000-8000-000000000005") {
+            if (sessionId && notice.versionId === "00000000-0000-4000-8000-000000000013") {
+                article.append(preparationChecklist(notice, "ansan-interview-2026-v1"));
+            }
+            if (sessionId && guided) {
                 article.append(rentReviewPanel(notice, id));
             }
             return article;
         }));
-        if (!notices.length) panel.textContent = "확인한 공식 공고가 없습니다.";
-    } catch { panel.textContent = "공고를 불러오지 못했습니다. 접었다가 다시 열어주세요."; }
+        if (!notices.length) panel.textContent = data.state === "NO_MATCH" ? "확인한 지역과 관심 분야에 해당하는 공식 공고가 없습니다." : "현재 검토된 공식 공고가 없습니다.";
+    } catch { if (sequence !== noticeRequest || sessionId !== id) return; panel.textContent = "공고를 불러오지 못했습니다. 접었다가 다시 열어주세요."; }
 };
+byId("official-panel").ontoggle = loadNotices;
 const key = "supportfit.chat.id";
 let id = sessionStorage.getItem(key);
 let lastDate = "";
@@ -186,8 +201,23 @@ byId("interest-edit").onsubmit = async event => {
     } catch (error) { report(error); }
     finally { button.disabled = false; }
 };
+byId("region-edit").onsubmit = async event => {
+    event.preventDefault();
+    const button = event.currentTarget.querySelector("button");
+    button.disabled = true;
+    try {
+        const options = jsonPost({expectedProfileVersion:ageVersion, region:byId("region-choice").value});
+        options.method = "PATCH";
+        await request("/chat/" + id + "/region", options);
+        await refreshProfile();
+        byId("notice").textContent = "지역 선택을 반영했습니다.";
+    } catch (error) { report(error); }
+    finally { button.disabled = false; }
+};
 async function refreshProfile() {
     const profile = await (await request("/chat/" + id + "/profile-summary")).json();
+    byId("region-choice").value = profile.region?.region ?? "";
+    byId("region-state").textContent = {PROPOSED:"대화에서 안산시를 읽었습니다. 거주 지역이 맞나요?", CONFIRMED:"확인됨", SKIPPED:"건너뜀"}[profile.region?.state] ?? "";
     for (const box of interestBoxes) box.checked = profile.interests.includes(box.value);
     const sample = profile.matchingSamples.find(item => item.programKey === "rent");
     const workshop = profile.matchingSamples.find(item => item.programKey === "career-workshop");
@@ -219,6 +249,8 @@ async function refreshProfile() {
         return item;
     }));
     byId("sample-panel").hidden = false;
+    if (byId("official-panel").open) await loadNotices();
+    if (byId("review-history").open) await loadReviewHistory();
     renderAge(profile.age);
     byId("summary-age").textContent = describeAge(profile.age);
     const housing = profile.housing;
@@ -247,7 +279,11 @@ const timeFormat = new Intl.DateTimeFormat("ko-KR", {hour:"numeric", minute:"2-d
 const dateFormat = new Intl.DateTimeFormat("ko-KR", {dateStyle:"long"});
 
 function showChat(active) {
-    byId("official-panel").open = false;
+    byId("official-heading").textContent = active ? "내 상담 정보로 찾은 공식 공고" : "공식 공고 확인";
+    byId("review-history").hidden = !active;
+    byId("review-history").open = false;
+    byId("review-records").replaceChildren();
+    byId("official-panel").open = active;
     byId("official-notices").replaceChildren();
     byId("profile-summary").hidden = !active;
     byId("composer").hidden = !active;
@@ -405,3 +441,36 @@ async function restore() {
     } catch (error) { report(error); }
 }
 restore();
+
+let historyRequest = 0;
+async function loadReviewHistory() {
+    const container = byId("review-records");
+    const sessionId = id;
+    const sequence = ++historyRequest;
+    if (!sessionId || !byId("review-history").open) return;
+    try {
+        const response = await fetch("/chat/" + sessionId + "/official-rent-review/snapshots", {cache:"no-store"});
+        if (!response.ok) throw new Error();
+        const records = await response.json();
+        if (sequence !== historyRequest || sessionId !== id) return;
+        container.replaceChildren(...records.map(record => {
+            const article = document.createElement("article");
+            const link = document.createElement("a");
+            link.href = record.officialUrl;
+            link.textContent = record.title;
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            const result = document.createElement("p");
+            result.textContent = new Date(record.evaluatedAt).toLocaleString("ko-KR") + " · " + record.status
+                    + (record.stale ? " · 정보 변경 후 재확인 필요" : "");
+            const reasons = document.createElement("p");
+            reasons.textContent = record.reasons.join(" ");
+            article.append(link, result, reasons, noticeDetails(record.noticeVersion));
+            return article;
+        }));
+        if (!records.length) container.textContent = "아직 저장된 판단이 없습니다. 공고 조건 확인을 마치면 여기에 남습니다.";
+    } catch {
+        if (sequence === historyRequest && sessionId === id) container.textContent = "기록을 불러오지 못했습니다. 접었다가 다시 열어주세요.";
+    }
+}
+byId("review-history").ontoggle = loadReviewHistory;
