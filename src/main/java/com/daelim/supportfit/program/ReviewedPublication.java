@@ -1,6 +1,7 @@
 package com.daelim.supportfit.program;
 
 import jakarta.validation.constraints.*;
+import java.time.LocalDate;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -13,13 +14,18 @@ class ReviewedPublication {
     enum Category { HOUSING, EMPLOYMENT, EDUCATION, LIVING, STARTUP }
     record Review(@NotNull UUID source, @NotBlank @Size(max=64) String externalId, @Min(1) int revision,
                   @NotBlank @Size(max=120) String agency, @NotNull Category category, @NotNull Boolean ansanOnly,
-                  @NotBlank @Size(max=2000) String eligibility, @NotBlank @Size(max=2000) String instructions) {}
+                  @NotBlank @Size(max=2000) String eligibility, @NotBlank @Size(max=2000) String instructions,
+                  LocalDate startDate, LocalDate endDate) {}
     private record SourceNotice(String title, String url) {}
     private final JdbcTemplate jdbc;
     ReviewedPublication(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
     @Transactional
     public UUID publish(Review review) {
+        boolean fixed = review.startDate() != null;
+        if (fixed != (review.endDate() != null) || (fixed && review.endDate().isBefore(review.startDate()))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "접수 시작일과 종료일을 확인하세요.");
+        }
         var notice = jdbc.query("""
                 select c.title,c.official_url from notice_discovery_candidate c
                 join data_source s on s.id=c.source_id where c.source_id=? and c.external_id=?
@@ -33,11 +39,13 @@ class ReviewedPublication {
         String eligibility = "지원 조건 · " + review.eligibility().strip();
         String instructions = "신청 방법 · " + review.instructions().strip();
         String text = eligibility + "\n" + instructions;
+        if (fixed) text += "\n접수 기간 · " + review.startDate() + " ~ " + review.endDate();
         jdbc.update("""
                 insert into program_version(id,program_id,version_number,content_hash,title,agency,category,raw_text,
-                    official_url,period_type,timezone,verification_status,requirements_complete,last_verified_at)
-                values(?,?,1,rawtohex(hash('SHA-256',stringtoutf8(?))),?,?,?,?,?,'UNKNOWN','Asia/Seoul','REVIEWED',false,current_timestamp)
-                """, version,program,text,notice.title(),review.agency().strip(),review.category().name(),text,notice.url());
+                    official_url,period_type,start_date,end_date,timezone,verification_status,requirements_complete,last_verified_at)
+                values(?,?,1,rawtohex(hash('SHA-256',stringtoutf8(?))),?,?,?,?,?,?,?,?,'Asia/Seoul','REVIEWED',false,current_timestamp)
+                """, version,program,text,notice.title(),review.agency().strip(),review.category().name(),text,notice.url(),
+                fixed ? "FIXED" : "UNKNOWN",review.startDate(),review.endDate());
         jdbc.update("insert into evidence_chunk(id,program_version_id,ordinal,text) values(?,?,1,?),(?,?,2,?)",
                 UUID.randomUUID(),version,eligibility,UUID.randomUUID(),version,instructions);
         if (review.ansanOnly()) jdbc.update("insert into program_region(program_version_id,region_code) values(?,'ANSAN')",version);

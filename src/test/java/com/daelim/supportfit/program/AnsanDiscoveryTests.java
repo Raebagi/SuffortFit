@@ -24,9 +24,18 @@ class AnsanDiscoveryTests {
         repository.save(UUID.randomUUID(), java.util.List.of(new AnsanDiscovery.Candidate("7654000","지원 공고")), Instant.now());
         var item = reviews.list(CandidateReviewRepository.State.PENDING).get(0);
         reviews.update(item.source(), item.externalId(), item.revision(), CandidateReviewRepository.State.SELECTED);
+        var today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul"));
         var review = new ReviewedPublication.Review(item.source(), item.externalId(), item.revision()+1,
-                "검토 기관", ReviewedPublication.Category.HOUSING,true,"대상 확인","방문 신청");
+                "검토 기관", ReviewedPublication.Category.HOUSING,true,"대상 확인","방문 신청",today,today);
+        var reversed = new ReviewedPublication.Review(review.source(),review.externalId(),review.revision(),
+                review.agency(),review.category(),review.ansanOnly(),review.eligibility(),review.instructions(),today,today.minusDays(1));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> publication.publish(reversed))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
         var version = publication.publish(review);
+        var listed = notices.notices().stream().filter(itemView -> version.equals(itemView.versionId())).findFirst().orElseThrow();
+        assertThat(listed.start()).isEqualTo(today);
+        assertThat(listed.end()).isEqualTo(today);
+        assertThat(listed.status()).isEqualTo("공고상 접수 기간 내");
         assertThat(notices.detail(version).officialUrl()).isEqualTo(item.officialUrl());
         assertThat(notices.detail(version).evidence()).containsExactly("지원 조건 · 대상 확인","신청 방법 · 방문 신청");
         assertThat(notices.notices()).extracting(OfficialNoticeCatalog.Notice::versionId).contains(version);
