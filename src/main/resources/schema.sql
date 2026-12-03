@@ -235,3 +235,11 @@ CREATE TABLE notice_discovery_candidate (
     last_seen_at timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY(source_id, external_id)
 );
+
+CREATE TABLE document_preparation (
+    session_id uuid NOT NULL REFERENCES consultation_session(id) ON DELETE CASCADE,
+    document_id uuid NOT NULL REFERENCES program_document(id) ON DELETE CASCADE,
+    prepared boolean NOT NULL,
+    revision integer NOT NULL CHECK (revision > 0),
+    PRIMARY KEY(session_id, document_id)
+);
