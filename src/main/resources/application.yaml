@@ -15,3 +15,4 @@ spring:
 
 supportfit:
   privacy-version: local-v1
+  review-key: ${SUPPORTFIT_REVIEW_KEY:}
