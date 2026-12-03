@@ -60,6 +60,8 @@ public class ConsultationSession {
         return profileVersion;
     }
 
+    void advanceProfileVersion() { profileVersion++; }
+
     public Instant getExpiresAt() {
         return expiresAt;
     }

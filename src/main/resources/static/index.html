@@ -10,6 +10,10 @@
     <div id="entries"></div>
   </section>
   <footer>
+    <form id="age-review" hidden><label for="age-years" id="age-label">대화에서 읽은 나이</label>
+      <input id="age-years" type="number" min="0" max="120" required> 세
+      <button>확인</button><button type="button" id="skip-age" class="quiet">건너뛰기</button>
+    </form>
     <form id="consent"><p>같은 탭에서 새로고침해도 대화가 이어집니다. 세션은 최대 24시간 유지됩니다. 이름·연락처·주민번호는 입력하지 마세요.</p>
       <label><input type="checkbox" required> 상담 내용 저장에 동의합니다.</label><button id="start">대화 시작</button></form>
     <form id="composer" hidden><label for="message">메시지</label><div class="inputrow"><textarea id="message" rows="2" maxlength="2000" placeholder="내 상황을 입력하세요" required></textarea><button id="send">보내기</button></div><small>Enter로 전송 · Shift + Enter로 줄바꿈</small></form>

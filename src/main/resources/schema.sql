@@ -156,3 +156,16 @@ CREATE TABLE message (
 );
 CREATE INDEX message_session_order_idx ON message (session_id, created_at, id);
 
+CREATE TABLE profile_fact (
+    id uuid PRIMARY KEY,
+    session_id uuid NOT NULL REFERENCES consultation_session(id) ON DELETE CASCADE,
+    field_key varchar(64) NOT NULL,
+    value_json json,
+    state varchar(16) NOT NULL CHECK (state IN ('PROPOSED','CONFIRMED','SKIPPED','UNKNOWN')),
+    source_message_id uuid REFERENCES message(id) ON DELETE SET NULL,
+    confirmed_at timestamp with time zone,
+    created_at timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (session_id, field_key)
+);
+
