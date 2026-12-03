@@ -81,6 +81,23 @@ function publicationForm(candidate) {
     select("region","거주 지역 조건",[["ANSAN","안산시 한정"],["OTHER","안산시 한정 조건 없음"]]);
     field("eligibility","원문에서 확인한 지원 조건",document.createElement("textarea")).maxLength = 2000;
     field("instructions","원문에서 확인한 신청 방법",document.createElement("textarea")).maxLength = 2000;
+    const dated = document.createElement("input");
+    dated.type = "checkbox";
+    const toggle = document.createElement("label");
+    toggle.append(dated, " 원문에서 고정 접수 기간을 확인했습니다");
+    editor.append(toggle);
+    const start = field("startDate","접수 시작일",document.createElement("input"));
+    const end = field("endDate","접수 종료일",document.createElement("input"));
+    start.type = end.type = "date";
+    function showDates() {
+        for (const input of [start, end]) {
+            input.disabled = !dated.checked;
+            input.parentElement.hidden = !dated.checked;
+        }
+    }
+    dated.onchange = showDates;
+    start.oninput = () => { end.min = start.value; };
+    showDates();
     const submit = document.createElement("button");
     submit.textContent = "공식 공고 목록에 게시";
     editor.append(submit);
