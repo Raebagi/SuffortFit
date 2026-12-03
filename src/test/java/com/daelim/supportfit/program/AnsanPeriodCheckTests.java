@@ -26,8 +26,19 @@ class AnsanPeriodCheckTests {
         assertThat(verified.periodCheckedAt()).isNotNull();
         assertThat(verified.verifiedAt()).isEqualTo(manual);
         assertThat(check.recordMatch(Jsoup.parse(html.replace("5. 29.", "6. 1.")))).isFalse();
+        var changed = notices.notices().get(0);
+        assertThat(changed.periodCheckResult()).isEqualTo("CHANGED");
+        assertThat(changed.status()).isEqualTo("접수 상태 확인 필요");
+        assertThat(changed.end()).isEqualTo(verified.end());
         assertThat(check.recordMatch(Jsoup.parse(html.replace("709호", "710호")))).isFalse();
         assertThat(check.recordMatch(Jsoup.parse("<p>점검 중</p>"))).isFalse();
-        assertThat(notices.notices().get(0)).isEqualTo(verified);
+        assertThat(notices.notices().get(0).periodCheckResult()).isEqualTo("UNREADABLE");
+        check.recordFailure("UNAVAILABLE");
+        var unavailable = notices.notices().get(0);
+        assertThat(unavailable.periodCheckResult()).isEqualTo("UNAVAILABLE");
+        assertThat(unavailable.periodCheckedAt()).isEqualTo(verified.periodCheckedAt());
+        assertThat(unavailable.periodAttemptedAt()).isNotNull();
+        assertThat(check.recordMatch(Jsoup.parse(html))).isTrue();
+        assertThat(notices.notices().get(0).periodCheckResult()).isEqualTo("MATCHED");
     }
 }
