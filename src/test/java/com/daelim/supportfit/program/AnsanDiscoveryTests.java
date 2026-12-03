@@ -26,13 +26,14 @@ class AnsanDiscoveryTests {
         reviews.update(item.source(), item.externalId(), item.revision(), CandidateReviewRepository.State.SELECTED);
         var today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul"));
         var review = new ReviewedPublication.Review(item.source(), item.externalId(), item.revision()+1,
-                "검토 기관", ReviewedPublication.Category.HOUSING,true,"대상 확인","방문 신청",today,today);
+                "검토 기관", ReviewedPublication.Category.HOUSING,true,"대상 확인","방문 신청",today,today, java.util.List.of(" 신청서 ", "해당자만 · 증빙서류", "신청서"));
         var reversed = new ReviewedPublication.Review(review.source(),review.externalId(),review.revision(),
-                review.agency(),review.category(),review.ansanOnly(),review.eligibility(),review.instructions(),today,today.minusDays(1));
+                review.agency(),review.category(),review.ansanOnly(),review.eligibility(),review.instructions(),today,today.minusDays(1),null);
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> publication.publish(reversed))
                 .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
         var version = publication.publish(review);
         var listed = notices.notices().stream().filter(itemView -> version.equals(itemView.versionId())).findFirst().orElseThrow();
+        assertThat(notices.detail(version).documents()).containsExactly("신청서","해당자만 · 증빙서류");
         assertThat(listed.start()).isEqualTo(today);
         assertThat(listed.end()).isEqualTo(today);
         assertThat(listed.status()).isEqualTo("공고상 접수 기간 내");
