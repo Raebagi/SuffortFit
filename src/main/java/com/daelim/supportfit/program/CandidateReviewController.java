@@ -15,10 +15,12 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/internal/discovery-candidates")
 class CandidateReviewController {
     private final CandidateReviewRepository candidates;
+    private final ReviewedPublication publication;
     private final String key;
-    CandidateReviewController(CandidateReviewRepository candidates, @Value("${supportfit.review-key:}") String key) {
+    CandidateReviewController(CandidateReviewRepository candidates, ReviewedPublication publication, @Value("${supportfit.review-key:}") String key) {
         this.candidates = candidates;
         this.key = key;
+        this.publication = publication;
     }
 
     private void authorize(String submitted) {
@@ -36,6 +38,14 @@ class CandidateReviewController {
 
     record Change(@NotNull UUID source, @NotBlank @Size(max=64) String externalId, @Min(1) int revision,
                   @NotNull CandidateReviewRepository.State state) {}
+
+    @PostMapping(value="/publish", consumes="application/json")
+    @ResponseStatus(HttpStatus.CREATED)
+    UUID publish(@Valid @RequestBody ReviewedPublication.Review review,
+                 @RequestHeader(value="X-Review-Key", defaultValue="") String submitted) {
+        authorize(submitted);
+        return publication.publish(review);
+    }
 
     @PutMapping(consumes="application/json")
     @ResponseStatus(HttpStatus.NO_CONTENT)

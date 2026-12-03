@@ -17,12 +17,29 @@ class AnsanDiscoveryTests {
     @Autowired JdbcTemplate jdbc;
 
     @Autowired CandidateReviewRepository reviews;
+    @Autowired ReviewedPublication publication;
+    @Autowired OfficialNoticeController notices;
+
+    @Test void publishesSelectedRevisionOnceWithOriginalSourceAndEvidence() {
+        repository.save(UUID.randomUUID(), java.util.List.of(new AnsanDiscovery.Candidate("7654000","지원 공고")), Instant.now());
+        var item = reviews.list(CandidateReviewRepository.State.PENDING).get(0);
+        reviews.update(item.source(), item.externalId(), item.revision(), CandidateReviewRepository.State.SELECTED);
+        var review = new ReviewedPublication.Review(item.source(), item.externalId(), item.revision()+1,
+                "검토 기관", ReviewedPublication.Category.HOUSING,true,"대상 확인","방문 신청");
+        var version = publication.publish(review);
+        assertThat(notices.detail(version).officialUrl()).isEqualTo(item.officialUrl());
+        assertThat(notices.detail(version).evidence()).containsExactly("지원 조건 · 대상 확인","신청 방법 · 방문 신청");
+        assertThat(notices.notices()).extracting(OfficialNoticeCatalog.Notice::versionId).contains(version);
+        assertThat(reviews.list(CandidateReviewRepository.State.SELECTED)).isEmpty();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> publication.publish(review))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    }
 
     @Test void preservesDecisionsAcrossCollectionAndReopensChangedTitles() {
         var rows = java.util.List.of(new AnsanDiscovery.Candidate("7654321","지원 공고"));
         repository.save(UUID.randomUUID(), rows, Instant.now());
         var item = reviews.list(CandidateReviewRepository.State.PENDING).get(0);
-        var controller = new CandidateReviewController(reviews, "test-key");
+        var controller = new CandidateReviewController(reviews, publication, "test-key");
         var change = new CandidateReviewController.Change(item.source(), item.externalId(), item.revision(),
                 CandidateReviewRepository.State.SELECTED);
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> controller.change(change, "wrong"))
