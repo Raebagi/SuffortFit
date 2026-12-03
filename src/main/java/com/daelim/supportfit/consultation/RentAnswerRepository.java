@@ -8,16 +8,18 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 class RentAnswerRepository {
+    static final UUID NOTICE_VERSION = UUID.fromString("00000000-0000-4000-8000-000000000005");
     record State(int revision, RentNoticeReview.Answers answers) {}
     private final JdbcTemplate jdbc;
     RentAnswerRepository(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
-    void requireAvailable() {
+    void requireAvailable() { requireAvailable(NOTICE_VERSION); }
+    void requireAvailable(UUID version) {
         boolean available = Boolean.TRUE.equals(jdbc.queryForObject("""
                 select exists(select 1 from program p join data_source s on s.id=p.source_id
                     join program_version v on v.id=p.current_version_id
                     where v.id=? and s.enabled and v.verification_status='REVIEWED')
-                """, Boolean.class, UUID.fromString("00000000-0000-4000-8000-000000000005")));
+                """, Boolean.class, version));
         if (!available) throw new ResponseStatusException(HttpStatus.CONFLICT);
     }
     State load(UUID id) {

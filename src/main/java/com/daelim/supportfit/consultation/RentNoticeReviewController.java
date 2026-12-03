@@ -45,6 +45,12 @@ class RentNoticeReviewController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(conversation.change(id, token, change));
     }
 
+    @GetMapping("/chat/{id}/official-rent-review/snapshots")
+    ResponseEntity<java.util.List<ReviewSnapshots.Snapshot>> snapshots(@PathVariable UUID id,
+            @CookieValue(value="supportfit_chat", defaultValue="") String token) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(conversation.snapshots(id, token));
+    }
+
     static void validate(RentNoticeReview.Answers answers) {
         if (answers.birthYear() != null && (answers.birthYear() < 1000 || answers.birthYear() > 9999))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
