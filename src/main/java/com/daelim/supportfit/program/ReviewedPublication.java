@@ -16,13 +16,15 @@ class ReviewedPublication {
     record Review(@NotNull UUID source, @NotBlank @Size(max=64) String externalId, @Min(1) int revision,
                   @NotBlank @Size(max=120) String agency, @NotNull Category category, @NotNull Boolean ansanOnly,
                   @NotBlank @Size(max=2000) String eligibility, @NotBlank @Size(max=2000) String instructions,
-                  LocalDate startDate, LocalDate endDate, @Size(max=30) List<@NotBlank @Size(max=200) String> documents) {}
+                  LocalDate startDate, LocalDate endDate, @Size(max=30) List<@NotBlank @Size(max=200) String> documents,
+                  @Size(max=2048) String applicationUrl) {}
     private record SourceNotice(String title, String url) {}
     private final JdbcTemplate jdbc;
     ReviewedPublication(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
     @Transactional
     public UUID publish(Review review) {
+        String applicationUrl = validatedLink(review.applicationUrl());
         boolean fixed = review.startDate() != null;
         if (fixed != (review.endDate() != null) || (fixed && review.endDate().isBefore(review.startDate()))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "접수 시작일과 종료일을 확인하세요.");
@@ -40,15 +42,16 @@ class ReviewedPublication {
         String eligibility = "지원 조건 · " + review.eligibility().strip();
         String instructions = "신청 방법 · " + review.instructions().strip();
         String text = eligibility + "\n" + instructions;
+        if (applicationUrl != null) text += "\n공식 신청 링크 · " + applicationUrl;
         if (fixed) text += "\n접수 기간 · " + review.startDate() + " ~ " + review.endDate();
         List<String> documents = review.documents() == null ? List.of()
                 : review.documents().stream().map(String::strip).distinct().toList();
         if (!documents.isEmpty()) text += "\n준비 서류 · " + String.join("\n", documents);
         jdbc.update("""
                 insert into program_version(id,program_id,version_number,content_hash,title,agency,category,raw_text,
-                    official_url,period_type,start_date,end_date,timezone,verification_status,requirements_complete,last_verified_at)
-                values(?,?,1,rawtohex(hash('SHA-256',stringtoutf8(?))),?,?,?,?,?,?,?,?,'Asia/Seoul','REVIEWED',false,current_timestamp)
-                """, version,program,text,notice.title(),review.agency().strip(),review.category().name(),text,notice.url(),
+                    official_url,application_url,period_type,start_date,end_date,timezone,verification_status,requirements_complete,last_verified_at)
+                values(?,?,1,rawtohex(hash('SHA-256',stringtoutf8(?))),?,?,?,?,?,?,?,?,?,'Asia/Seoul','REVIEWED',false,current_timestamp)
+                """, version,program,text,notice.title(),review.agency().strip(),review.category().name(),text,notice.url(),applicationUrl,
                 fixed ? "FIXED" : "UNKNOWN",review.startDate(),review.endDate());
         jdbc.update("insert into evidence_chunk(id,program_version_id,ordinal,text) values(?,?,1,?),(?,?,2,?)",
                 UUID.randomUUID(),version,eligibility,UUID.randomUUID(),version,instructions);
@@ -64,5 +67,18 @@ class ReviewedPublication {
         jdbc.update("update program set current_version_id=? where id=?",version,program);
         jdbc.update("delete from notice_discovery_candidate where source_id=? and external_id=?",review.source(),review.externalId());
         return version;
+    }
+
+    static String validatedLink(String input) {
+        if (input == null || input.isBlank()) return null;
+        try {
+            var uri = new java.net.URI(input.strip());
+            if ("https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null && uri.getRawUserInfo() == null) {
+                return uri.toASCIIString();
+            }
+        } catch (java.net.URISyntaxException ignored) {
+            // Report the same validation error for malformed and unsupported URLs.
+        }
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "공식 신청처의 HTTPS 주소를 입력하세요.");
     }
 }
