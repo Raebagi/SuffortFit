@@ -34,7 +34,12 @@ class HousingProfileService {
                     confirmed_at=case when ?='CONFIRMED' then current_timestamp else null end,
                     updated_at=current_timestamp where session_id=? and field_key='housingType'
                 """, answer.jsonValue(), state, state, id);
-        if (changed == 0) throw new ResponseStatusException(HttpStatus.CONFLICT);
+        if (changed == 0) {
+            jdbc.update("""
+                    insert into profile_fact(id,session_id,field_key,value_json,state,confirmed_at)
+                    values(?,?,'housingType',? format json,?,case when ?='CONFIRMED' then current_timestamp else null end)
+                    """, UUID.randomUUID(),id,answer.jsonValue(),state,state);
+        }
         session.advanceProfileVersion();
     }
 }

@@ -16,6 +16,20 @@ class HousingProfileServiceTests {
     @Autowired ChatMessages messages;
 
     @Test
+    void cardAnswerSupersedesPendingChatQuestionAndIsNotAskedAgain() {
+        var owner = sessions.create(true, "test");
+        var id = owner.sessionId();
+        var token = owner.sessionToken();
+        var prompt = turns.send(id, token, "월세 지원").reply();
+        housing.revise(id, token, profiles.get(id, token).profileVersion(), HousingAnswer.SKIPPED);
+        assertThatThrownBy(() -> turns.send(id, token, "월세", prompt.getId()))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThat(turns.send(id, token, "월세 지원").reply().getContent()).isNotEqualTo(LocalFollowUp.RENT);
+        assertThat(profiles.summary(id, token).housing().state()).isEqualTo("SKIPPED");
+        sessions.delete(id,token);
+    }
+
+    @Test
     void revisesRecommendationWithoutRewritingHistoryOrPreparation() {
         var owner = sessions.create(true, "test");
         var id = owner.sessionId();

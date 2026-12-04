@@ -43,6 +43,19 @@ class OfficialMatchesTests {
         assertThat(interviews.read(id, age).status()).isEqualTo("조건 충족 가능");
     }
 
+    @Test void failedSourcesAreDistinguishedFromNoDataAndCachedResultsStayUsable() {
+        var created = sessions.create(true, "test-v1");
+        jdbc.update("""
+                insert into ingestion_run(id,source_id,started_at,finished_at,status)
+                select random_uuid(),id,current_timestamp,current_timestamp,'FAILED' from data_source where enabled
+                """);
+        assertThat(matches.get(created.sessionId(), created.sessionToken()).getBody().state()).isEqualTo("RESULTS");
+        jdbc.update("update program set current_version_id=null");
+        assertThatThrownBy(() -> matches.get(created.sessionId(), created.sessionToken())).isInstanceOf(DataUnavailableException.class);
+        jdbc.update("update ingestion_run set status='SUCCEEDED'");
+        assertThat(matches.get(created.sessionId(), created.sessionToken()).getBody().state()).isEqualTo("NO_DATA");
+    }
+
     @Test void confirmsRegionFiltersReviewedProgramsAndRestoresPreparation() {
         var created = sessions.create(true, "test-v1");
         var id = created.sessionId();
