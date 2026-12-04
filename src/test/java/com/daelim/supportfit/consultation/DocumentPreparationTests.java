@@ -26,7 +26,16 @@ class DocumentPreparationTests {
         var other = sessions.create(true,"test-v1");
         var id = session.sessionId();
         var token = session.sessionToken();
+        jdbc.update("insert into program_document(id,program_version_id,name,evidence_chunk_id) values(?,?,?,?)",
+                UUID.randomUUID(),version,"미준비 서류",evidence);
+        assertThat(preparation.overview(id,token)).isEmpty();
         var saved = preparation.update(id,token,version,document,true,0);
+        var overview = preparation.overview(id,token);
+        assertThat(overview).hasSize(1);
+        assertThat(overview.get(0).prepared()).isEqualTo(1);
+        assertThat(overview.get(0).total()).isEqualTo(2);
+        assertThat(overview.get(0).versionId()).isEqualTo(version);
+        assertThat(preparation.overview(other.sessionId(),other.sessionToken())).isEmpty();
         assertThat(preparation.read(id,token,version)).isEqualTo(saved);
         assertThat(saved).filteredOn(DocumentPreparation.Item::prepared).extracting(DocumentPreparation.Item::id).contains(document);
         assertThat(preparation.read(other.sessionId(),other.sessionToken(),version)).noneMatch(DocumentPreparation.Item::prepared);
@@ -35,6 +44,7 @@ class DocumentPreparationTests {
         assertThatThrownBy(() -> preparation.update(id,token,version,document,false,0)).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> preparation.update(id,token,UUID.randomUUID(),document,false,1)).isInstanceOf(ResponseStatusException.class);
         assertThat(preparation.update(id,token,version,document,false,1)).noneMatch(DocumentPreparation.Item::prepared);
+        assertThat(preparation.overview(id,token)).isEmpty();
         sessions.delete(id,token);
         assertThat(jdbc.queryForObject("select count(*) from document_preparation where session_id=?",Integer.class,id)).isZero();
     }
