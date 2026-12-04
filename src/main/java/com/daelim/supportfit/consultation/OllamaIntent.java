@@ -1,0 +1,61 @@
+package com.daelim.supportfit.consultation;
+
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
+
+@Component
+class OllamaIntent {
+    enum Topic { HOUSING, EMPLOYMENT, OTHER }
+    private final String model;
+    private final URI endpoint;
+    private final ObjectMapper json;
+    private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
+
+    @Autowired
+    OllamaIntent(ObjectMapper json, @Value("${supportfit.ai.local-model:}") String model) {
+        this(json, model, URI.create("http://127.0.0.1:11434/api/chat"));
+    }
+
+    OllamaIntent(ObjectMapper json, String model, URI endpoint) {
+        this.json = json;
+        this.model = model;
+        this.endpoint = endpoint;
+    }
+
+    Topic classify(String input) {
+        if (model.isBlank()) return Topic.OTHER;
+        var schema = Map.of("type","object","properties",Map.of("topic",Map.of("type","string",
+                "enum",List.of("HOUSING","EMPLOYMENT","OTHER"))),"required",List.of("topic"),"additionalProperties",false);
+        var messages = List.of(Map.of("role","system","content",
+                "한국어 지원 상담의 주제를 분류하세요. 주거비·임대차는 HOUSING, 구직·면접은 EMPLOYMENT, 그 외는 OTHER입니다."),
+                Map.of("role","user","content",input));
+        try {
+            var request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(5)).header("Content-Type","application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(Map.of("model",model,
+                            "messages",messages,"stream",false,"format",schema,"options",Map.of("temperature",0))))).build();
+            var response = client.send(request,HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() != 200) return Topic.OTHER;
+            var envelope = json.readTree(response.body());
+            if (!envelope.path("done").asBoolean(false)) return Topic.OTHER;
+            var content = json.readTree(envelope.path("message").path("content").asString(""));
+            if (content == null || !content.isObject() || content.size() != 1) return Topic.OTHER;
+            return Topic.valueOf(content.path("topic").asString(""));
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return Topic.OTHER;
+        } catch (IOException | JacksonException | IllegalArgumentException invalid) {
+            return Topic.OTHER;
+        }
+    }
+}

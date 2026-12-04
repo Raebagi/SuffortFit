@@ -1,6 +1,7 @@
 package com.daelim.supportfit.consultation;
 
 import java.util.UUID;
+import com.daelim.supportfit.api.error.RateLimitExceeded;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -8,7 +9,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import static org.assertj.core.api.Assertions.*;
 
-@SpringBootTest(properties = "supportfit.privacy-version=test")
+@SpringBootTest(properties = {"supportfit.privacy-version=test","supportfit.chat.max-sends-per-minute=2"})
 class ChatReplayTests {
     @Autowired ChatTurnService turns;
     @Autowired ConsultationSessionService sessions;
@@ -30,7 +31,11 @@ class ChatReplayTests {
         assertThatThrownBy(() -> turns.send(id, token, "월세", null, key))
                 .isInstanceOf(ResponseStatusException.class);
         assertThat(jdbc.queryForObject("select count(*) from message where session_id=?", Integer.class, id)).isEqualTo(4);
+        assertThatThrownBy(() -> turns.send(id, token, "새 메시지")).isInstanceOf(RateLimitExceeded.class);
+        jdbc.update("update chat_send_window set started_at=dateadd('MINUTE',-1,current_timestamp) where session_id=?",id);
+        turns.send(id, token, "새 메시지");
         sessions.delete(id, token);
+        assertThat(jdbc.queryForObject("select count(*) from chat_send_window where session_id=?",Integer.class,id)).isZero();
         assertThat(jdbc.queryForObject("select count(*) from chat_turn_request where session_id=?", Integer.class, id)).isZero();
     }
 }

@@ -16,3 +16,5 @@ spring:
 supportfit:
   privacy-version: local-v1
   review-key: ${SUPPORTFIT_REVIEW_KEY:}
+  ai:
+    local-model: ${SUPPORTFIT_LOCAL_MODEL:}
