@@ -280,3 +280,11 @@ q(1~100자)·parentCode는 선택. 응답 `{items:[{code,name,parentCode}],nextC
 | GET /chat/{id}/official-rent-review/snapshots | 완료된 월세 판단을 최신순으로 반환한다. 당시의 상태·근거·공고 버전·평가 시각과 현재 다시 확인해야 하는지(stale)를 포함한다. |
 
 면접복장 후보의 interview에는 현재 답변 revision과 확인할 질문 목록이 있다. PUT /chat/{id}/interview-review/{field}에 answer(YES, NO, UNKNOWN)와 revision을 보내면 추가된 대화 항목을 반환한다. 질문은 주민등록, 연령, 면접 예정, 연간 이용 횟수 순서이며 같은 날 확인된 만 나이는 재사용한다. 이전 revision이나 현재 답할 수 없는 질문은 409로 처리한다.
+
+## 로컬 채팅 화면의 준비 중인 공고 조회
+
+`GET /chat/{session}/prepared-notices`는 `supportfit_chat` 쿠키로 세션 소유자를 확인한다. 준비한 서류가 한 건 이상인 공고 버전을 배열로 반환한다. 준비한 서류가 없으면 빈 배열이며 응답에는 `Cache-Control: no-store`를 설정한다.
+
+각 항목에는 `versionId`, `title`, `officialUrl`, 준비한 서류 수 `prepared`, 전체 서류 수 `total`, 현재 공고 버전 여부 `current`가 있다. 이전 버전에서 표시한 서류는 해당 버전의 집계에 남는다.
+
+공개 공고 목록과 상세 조회는 요청 한도를 공유한다. 한도에 도달하면 HTTP 429와 오류 코드 `RATE_LIMITED`를 반환한다. `Retry-After` 헤더 값은 다시 요청할 수 있을 때까지의 초 단위 대기 시간이다.

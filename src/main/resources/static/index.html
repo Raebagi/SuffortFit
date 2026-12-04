@@ -20,10 +20,11 @@
       <label><input type="checkbox" value="LIVING">생활</label>
       <label><input type="checkbox" value="STARTUP">창업</label>
       <button>관심 분야 저장</button></fieldset></form>
-    <form id="housing-edit" hidden><label for="housing-choice">주거 유형 변경</label>
-      <select id="housing-choice" required></select><button>저장</button></form>
+    <form id="housing-edit" hidden><label for="housing-choice">현재 거주 형태</label>
+      <select id="housing-choice" required><option value="">선택해주세요</option></select><button>저장</button></form>
   </details>
   <details id="official-panel"><summary id="official-heading">공식 공고 확인</summary><div id="official-notices" aria-live="polite"></div></details>
+  <details id="prepared-panel" hidden><summary>서류 준비 중인 공고</summary><div id="prepared-list" aria-live="polite"></div></details>
   <details id="review-history" hidden><summary>이전 공고 판단 기록</summary><div id="review-records" aria-live="polite"></div></details>
   <details id="sample-panel" hidden><summary>연습 공고 추천</summary>
     <p id="sample-empty" hidden>선택한 관심 분야에 등록된 연습 공고가 없습니다. 현재 주거·취업 분야에 각각 1건이 있습니다.</p>
@@ -38,7 +39,7 @@
       </details>
     </div>
   </details>
-  <section id="thread" aria-label="상담 메시지" aria-live="polite">
+  <section id="thread" role="log" tabindex="0" aria-label="상담 메시지" aria-live="polite" aria-relevant="additions">
     <div class="incoming"><span class="avatar" aria-hidden="true">핏</span><div><strong>지원핏</strong><p class="bubble">어떤 지원이 필요하신가요?<br>사는 지역과 요즘 상황을 편하게 남겨주세요.</p></div></div>
     <div id="entries"></div>
   </section>
