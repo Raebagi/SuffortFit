@@ -18,7 +18,8 @@ class ReviewedPublication {
                   @NotBlank @Size(max=120) String agency, @NotNull Category category, @NotNull Boolean ansanOnly,
                   @NotBlank @Size(max=2000) String eligibility, @NotBlank @Size(max=2000) String instructions,
                   LocalDate startDate, LocalDate endDate, @Size(max=30) List<@NotBlank @Size(max=200) String> documents,
-                  @Size(max=2048) String applicationUrl, @Size(max=4) List<@NotNull Housing> allowedHousing) {}
+                  @Size(max=2048) String applicationUrl, @Size(max=4) List<@NotNull Housing> allowedHousing,
+                  @Size(max=30) List<@NotBlank @Size(max=200) String> steps) {}
     private record SourceNotice(String title, String url) {}
     private final JdbcTemplate jdbc;
     ReviewedPublication(JdbcTemplate jdbc) { this.jdbc = jdbc; }
@@ -48,6 +49,8 @@ class ReviewedPublication {
         List<String> documents = review.documents() == null ? List.of()
                 : review.documents().stream().map(String::strip).distinct().toList();
         if (!documents.isEmpty()) text += "\n준비 서류 · " + String.join("\n", documents);
+        var steps = review.steps() == null ? List.<String>of() : review.steps().stream().map(String::strip).toList();
+        if (!steps.isEmpty()) text += "\n신청 단계 · " + String.join("\n", steps);
         jdbc.update("""
                 insert into program_version(id,program_id,version_number,content_hash,title,agency,category,raw_text,
                     official_url,application_url,period_type,start_date,end_date,timezone,verification_status,requirements_complete,last_verified_at)
@@ -65,6 +68,14 @@ class ReviewedPublication {
                     evidence, version, index + 3, "준비 서류 · " + name);
             jdbc.update("insert into program_document(id,program_version_id,name,evidence_chunk_id) values(?,?,?,?)",
                     UUID.randomUUID(), version, name, evidence);
+        }
+        for (int index = 0; index < steps.size(); index++) {
+            UUID evidence = UUID.randomUUID();
+            String step = steps.get(index);
+            jdbc.update("insert into evidence_chunk(id,program_version_id,ordinal,text) values(?,?,?,?)",
+                    evidence, version, documents.size() + index + 3, "신청 단계 · " + step);
+            jdbc.update("insert into program_step(id,program_version_id,ordinal,title,evidence_chunk_id) values(?,?,?,?,?)",
+                    UUID.randomUUID(), version, index + 1, step, evidence);
         }
         if (review.ansanOnly()) jdbc.update("insert into program_region(program_version_id,region_code) values(?,'ANSAN')",version);
         jdbc.update("update program set current_version_id=? where id=?",version,program);

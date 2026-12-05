@@ -44,6 +44,17 @@ function noticeDetails(versionId, sessionId = null) {
                 hint.textContent = "원문에서 제출 서류를 확인하세요.";
                 content.append(hint);
             }
+            if (detail.steps?.length) {
+                const title = document.createElement("strong");
+                title.textContent = "신청 순서";
+                const list = document.createElement("ol");
+                for (const step of detail.steps) {
+                    const item = document.createElement("li");
+                    item.textContent = step.title;
+                    list.append(item);
+                }
+                content.append(title, list);
+            }
             if (detail.applicationUrl) {
                 const link = document.createElement("a");
                 link.href = detail.applicationUrl;
