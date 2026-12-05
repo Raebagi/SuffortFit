@@ -160,9 +160,26 @@ async function showDocumentProgress(content, sessionId, versionId) {
 }
 
 let noticeRequest = 0;
+function filterNoticePeriod() {
+    const selected = byId("notice-period").value;
+    const cards = byId("official-notices").querySelectorAll(":scope > article");
+    let visible = 0;
+    for (const card of cards) {
+        card.hidden = Boolean(selected && card.dataset.recruitmentStatus !== selected);
+        if (!card.hidden) visible++;
+    }
+    byId("period-empty").hidden = !cards.length || visible > 0;
+}
+byId("notice-period").onchange = filterNoticePeriod;
+byId("clear-period").onclick = () => {
+    byId("notice-period").value = "";
+    filterNoticePeriod();
+    byId("notice-period").focus();
+};
 async function loadNotices() {
     if (!byId("official-panel").open) return;
     const panel = byId("official-notices");
+    byId("period-empty").hidden = true;
     const sequence = ++noticeRequest;
     const sessionId = id;
     try {
@@ -181,6 +198,7 @@ async function loadNotices() {
         const notices = sessionId ? data.candidates : data.map(notice => ({notice}));
         panel.replaceChildren(...notices.map(({notice, assessment, reasons, guided, interview, askHousing}) => {
             const article = document.createElement("article");
+            article.dataset.recruitmentStatus = notice.recruitmentStatus ?? "UNKNOWN";
             const link = document.createElement("a");
             link.href = notice.officialUrl;
             link.textContent = notice.title + " · 원문 보기";
@@ -234,6 +252,7 @@ async function loadNotices() {
             }
             return article;
         }));
+        filterNoticePeriod();
         if (!notices.length) panel.textContent = data.state === "NO_MATCH" ? "확인한 지역과 관심 분야에 해당하는 공식 공고가 없습니다." : "현재 검토된 공식 공고가 없습니다.";
     } catch { if (sequence !== noticeRequest || sessionId !== id) return; panel.textContent = "공고를 불러오지 못했습니다. 접었다가 다시 열어주세요."; }
 };
@@ -478,6 +497,8 @@ function showChat(active) {
     byId("consent").hidden = active;
 }
 function reset() {
+    byId("notice-period").value = "";
+    byId("period-empty").hidden = true;
     byId("session-expiry").removeAttribute("datetime");
     byId("session-expiry").textContent = "";
     byId("retry-restore").hidden = true;

@@ -19,6 +19,21 @@ class OfficialNoticeDetailTests {
     @Autowired JdbcTemplate jdbc;
 
     @Test
+    void recruitmentFilterUsesVerifiedPeriodAndKeepsUncertainNoticesSeparate() {
+        var version = rentNotice().versionId();
+        var today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul"));
+        jdbc.update("update program_version set start_date=?,end_date=?,period_type='FIXED',period_check_result=null where id=?",
+                today, today, version);
+        assertThat(rentNotice().recruitmentStatus()).isEqualTo(OfficialNoticeCatalog.RecruitmentStatus.OPEN);
+        jdbc.update("update program_version set start_date=?,end_date=? where id=?", today.plusDays(1), today.plusDays(2), version);
+        assertThat(rentNotice().recruitmentStatus()).isEqualTo(OfficialNoticeCatalog.RecruitmentStatus.UPCOMING);
+        jdbc.update("update program_version set start_date=?,end_date=? where id=?", today.minusDays(2), today.minusDays(1), version);
+        assertThat(rentNotice().recruitmentStatus()).isEqualTo(OfficialNoticeCatalog.RecruitmentStatus.CLOSED);
+        jdbc.update("update program_version set period_check_result='CHANGED' where id=?", version);
+        assertThat(rentNotice().recruitmentStatus()).isEqualTo(OfficialNoticeCatalog.RecruitmentStatus.UNKNOWN);
+    }
+
+    @Test
     void returnsOrderedEvidenceForPublishedVersionOnly() {
         var notice = rentNotice();
         var detail = notices.detail(notice.versionId());
