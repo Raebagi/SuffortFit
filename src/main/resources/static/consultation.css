@@ -32,6 +32,8 @@ a { color: var(--green); }
 h1 { font-size: 18px; margin: 0; }
 .chat-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 #show-matches { font-size: 14px; }
+#official-panel > label { display: block; margin-top: 8px; }
+#official-panel > input, #official-panel > select { width: 100%; }
 #welcome, #thread { flex: 1; min-height: 0; overflow: auto; background: #f3f7f0; }
 #welcome { text-align: center; align-content: center; padding: 24px 16px; background: radial-gradient(ellipse at center, #fcfdf5 0%, #f0f5ea 80%); }
 #welcome h2 { font-size: clamp(24px, 3.4vw, 42px); letter-spacing: -.07em; margin: 22px 0 8px; }
