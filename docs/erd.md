@@ -162,3 +162,7 @@ stale은 저장하지 않고 현재 profile_version과 공고 최신 버전으�
 월세 상담이 한 번의 조건 판단을 마칠 때 rent_review_snapshot에 행을 추가한다. 기본 키는 상담 ID와 답변 revision이다. profile_version과 notice_version은 판단 당시 사용자 프로필과 공고를 가리킨다. result_status, reasons, evaluated_at을 보관한다. 다시 조회하면 최신 프로필·공고·답변과 비교해 stale을 계산한다. 상담 삭제 시 외래 키의 ON DELETE CASCADE로 이력도 삭제된다.
 
 지역은 profile_fact의 region 필드로 저장하며 PROPOSED, CONFIRMED, SKIPPED를 구분한다. 공고의 지역 범위는 program_region으로 연결한다.
+
+### H2 로컬 구현의 제출 기록
+
+위 목표 모델 중 사용자가 직접 남기는 제출 기록은 `application(id, session_id, program_version_id, status, revision)`으로 구현했다. 세션과 공고 버전 조합은 고유하며 세션 삭제 시 함께 삭제된다. 첫 조회는 PREPARING과 revision 0을 반환한다. 사용자가 제출을 기록하면 SUBMITTED_BY_USER, 기록을 취소하면 PREPARING으로 전환하며 변경할 때마다 revision이 증가한다.
