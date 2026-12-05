@@ -27,9 +27,10 @@ H2에서 익명 상담, 프로필 확인, 공식 공고 탐색과 신청 준비�
 서버는 시작 2분 후부터 24시간마다 안산시 고시·공고에서 제목에 ‘지원’이 들어간 최신 검색 결과 첫 페이지를 읽는다. 새 글의 번호·제목·원문 링크는 H2의 notice_discovery_candidate에 검토 후보로 보관한다. 같은 공고를 다시 발견하면 마지막 확인 시각을 갱신한다. ingestion_run에서 실행별 처리 건수와 오류를 확인할 수 있다. 사용자 추천에는 기존 검토 절차를 거친 공식 공고만 표시한다.
 | 구분 | 구성 |
 |---|---|
-| 현재 | Java 17, Spring Boot 4.1.2, Gradle Wrapper, Spring MVC, Spring JDBC, H2 |
-| 설계 제안 | Bean Validation, Spring Data JPA, PostgreSQL, Flyway |
-| 미정 | 프런트엔드 기술, AI 제공자·모델, 배포 환경, 첫 공식 데이터 제공처 |
+| 로컬 구현 | Java 17, Spring Boot 4.1.2, Gradle Wrapper, Spring MVC, Bean Validation, Spring Data JPA, Spring JDBC, H2 |
+| 상담 화면·모델 | HTML, CSS, JavaScript. 선택적 Ollama 모델로 주거·취업 주제를 분류 |
+| 공식 데이터 | 안산시 공고 후보 수집과 원문 검수 후 게시 |
+| 후속 범위 | 운영 DB 전환과 마이그레이션, 배포 환경 선정, 공식 제공처 확대 |
 
 ## 문서
 
