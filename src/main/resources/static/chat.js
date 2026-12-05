@@ -492,6 +492,14 @@ byId("consent").onsubmit = async event => {
     } catch (error) { report(error); }
     finally { byId("start").disabled = false; }
 };
+byId("starter-prompts").onclick = event => {
+    const button = event.target.closest("button");
+    const input = byId("message");
+    if (!button || input.value || sending) return;
+    input.value = button.textContent;
+    input.focus();
+};
+
 byId("composer").onsubmit = async event => {
     event.preventDefault();
     await sendMessage(byId("message").value, null);
