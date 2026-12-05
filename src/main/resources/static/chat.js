@@ -372,7 +372,14 @@ byId("region-confirm").onsubmit = event => {
     if (event.submitter) return saveRegion(event.submitter.value);
 };
 async function refreshProfile() {
-    const profile = await (await request("/chat/" + id + "/profile-summary")).json();
+    const sessionId = id;
+    const profile = await (await request("/chat/" + sessionId + "/profile-summary")).json();
+    if (id !== sessionId) return;
+    const expiry = byId("session-expiry");
+    expiry.dateTime = profile.expiresAt ?? "";
+    expiry.textContent = profile.expiresAt
+        ? new Date(profile.expiresAt).toLocaleString("ko-KR", {timeZone:"Asia/Seoul"}) + " (한국시간)"
+        : "확인 필요";
     renderAge(profile.age);
     byId("region-choice").value = profile.region?.region ?? "";
     byId("show-matches").hidden = profile.region?.state !== "CONFIRMED";
@@ -471,6 +478,8 @@ function showChat(active) {
     byId("consent").hidden = active;
 }
 function reset() {
+    byId("session-expiry").removeAttribute("datetime");
+    byId("session-expiry").textContent = "";
     byId("retry-restore").hidden = true;
     byId("show-matches").hidden = true;
     byId("region-confirm").hidden = true;

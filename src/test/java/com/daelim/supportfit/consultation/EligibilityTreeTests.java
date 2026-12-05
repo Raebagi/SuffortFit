@@ -30,7 +30,7 @@ class EligibilityTreeTests {
     }
 
     String status(String state, String value) {
-        var profile = new ChatAgeProfile.Summary(null,new ChatAgeProfile.Housing(state,value),List.of(),null);
+        var profile = new ChatAgeProfile.Summary(null,new ChatAgeProfile.Housing(state,value),List.of(),null, null);
         return rules.evaluate(version,profile).status();
     }
 

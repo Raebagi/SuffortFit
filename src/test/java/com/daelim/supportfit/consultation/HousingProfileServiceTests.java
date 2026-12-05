@@ -42,6 +42,8 @@ class HousingProfileServiceTests {
         assertThat(before.getSampleRecommendation().status()).isEqualTo("조건 불일치");
         housing.revise(id, token, version, HousingAnswer.MONTHLY_RENT);
         var after = profiles.summary(id, token);
+        assertThat(after.expiresAt()).isEqualTo(before.expiresAt());
+        assertThat(after.expiresAt().getEpochSecond()).isEqualTo(owner.expiresAt().getEpochSecond());
         assertThat(after.housing().value()).isEqualTo("MONTHLY_RENT");
         assertThat(after.getSampleRecommendation().status()).isEqualTo("추가 확인 필요");
         assertThatThrownBy(() -> housing.revise(id, token, version, HousingAnswer.OWNED))
