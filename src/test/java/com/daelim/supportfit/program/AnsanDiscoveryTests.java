@@ -16,6 +16,28 @@ class AnsanDiscoveryTests {
     @Autowired DiscoveryRepository repository;
     @Autowired JdbcTemplate jdbc;
 
+    @Autowired CandidateReviewRepository reviews;
+
+    @Test void preservesDecisionsAcrossCollectionAndReopensChangedTitles() {
+        var rows = java.util.List.of(new AnsanDiscovery.Candidate("7654321","지원 공고"));
+        repository.save(UUID.randomUUID(), rows, Instant.now());
+        var item = reviews.list(CandidateReviewRepository.State.PENDING).get(0);
+        var controller = new CandidateReviewController(reviews, "test-key");
+        var change = new CandidateReviewController.Change(item.source(), item.externalId(), item.revision(),
+                CandidateReviewRepository.State.SELECTED);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> controller.change(change, "wrong"))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        controller.change(change, "test-key");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> controller.change(change, "test-key"))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        repository.save(UUID.randomUUID(), rows, Instant.now());
+        assertThat(reviews.list(CandidateReviewRepository.State.SELECTED)).hasSize(1);
+        repository.save(UUID.randomUUID(), java.util.List.of(new AnsanDiscovery.Candidate("7654321","변경된 지원 공고")), Instant.now());
+        assertThat(reviews.list(CandidateReviewRepository.State.PENDING)).extracting(CandidateReviewRepository.Candidate::title)
+                .containsExactly("변경된 지원 공고");
+        assertThat(jdbc.queryForObject("select count(*) from program where external_id='WWW13/7654321'", Integer.class)).isZero();
+    }
+
     @Test void repeatedDiscoveryUpdatesOneCandidateAndLeavesReviewedCatalogUntouched() {
         var page = Jsoup.parse("""
                 <table><tr><td><a onclick='fnGoDetail( 1688576 ); return false;'>청년 지원</a>

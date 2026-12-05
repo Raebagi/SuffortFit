@@ -25,7 +25,9 @@ class DiscoveryRepository {
                     using (select cast(? as uuid) source_id, cast(? as varchar) external_id,
                                   cast(? as varchar) title, cast(? as varchar) official_url) v
                     on c.source_id=v.source_id and c.external_id=v.external_id
-                    when matched then update set title=v.title, last_seen_at=current_timestamp
+                    when matched and c.title<>v.title then update set title=v.title, last_seen_at=current_timestamp,
+                        review_state='PENDING', revision=c.revision+1
+                    when matched then update set last_seen_at=current_timestamp
                     when not matched and not exists(select 1 from program p
                         where p.source_id=v.source_id and p.external_id=v.external_id)
                     then insert(source_id,external_id,title,official_url) values(v.source_id,v.external_id,v.title,v.official_url)
