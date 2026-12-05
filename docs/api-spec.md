@@ -296,3 +296,5 @@ q(1~100자)·parentCode는 선택. 응답 `{items:[{code,name,parentCode}],nextC
 로컬 검수 게시 요청의 선택 필드 `steps`에는 원문에서 확인한 신청 단계를 순서대로 입력한다(최대 30개, 각 200자). `GET /api/v1/official-notices/versions/{versionId}`는 `steps` 배열에 단계 ID, 1부터 시작하는 ordinal, title, evidenceChunkId를 반환한다. 검수된 단계가 없는 기존 공고는 빈 배열을 반환한다.
 
 상담 중 `GET /chat/{session}/versions/{version}/steps`는 검수한 신청 단계를 원문 순서로 반환한다. 각 항목에는 id, name, prepared, revision이 있다. 같은 경로의 `/{step}`에 PUT으로 prepared와 현재 revision을 보내면 해당 상담의 체크를 변경한다. 다른 공고 버전의 단계는 404, 이전 revision은 409를 반환한다. 준비 목록은 단계만 체크한 공고도 포함하며 completedSteps와 totalSteps를 제공한다.
+
+`GET /chat/{session}/official-review-history`는 해당 상담에서 마친 월세·면접복장 공고 판단을 최근 순서로 반환한다. 각 항목의 status와 reasons는 판단 당시 값이며, 답변·프로필·공고가 변경되면 stale이 true가 된다. 월세 전용 조회 경로도 유지한다.

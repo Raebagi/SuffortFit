@@ -32,9 +32,11 @@ class InterviewGuidance {
     private final RentAnswerRepository notices;
     private final ChatMessages messages;
     private final ChatAgeProfile profiles;
+    private final ReviewSnapshots snapshots;
 
     InterviewGuidance(JdbcTemplate jdbc, ConsultationSessionService sessions, EntityManager entities,
-                      RentAnswerRepository notices, ChatMessages messages, ChatAgeProfile profiles) {
+                      RentAnswerRepository notices, ChatMessages messages, ChatAgeProfile profiles, ReviewSnapshots snapshots) {
+        this.snapshots = snapshots;
         this.profiles = profiles;
         this.jdbc = jdbc;
         this.sessions = sessions;
@@ -97,6 +99,10 @@ class InterviewGuidance {
                 key(session_id,field_key) values(?,?,?,?)
                 """, id, field.name(), value.name(), expectedRevision + 1);
         var result = read(id, age);
+        if (result.steps().stream().noneMatch(s -> s.answer() == null)) {
+            snapshots.save(id, SampleChecklist.INTERVIEW_VERSION, result.revision(), age.profileVersion(),
+                    result.status(), result.reasons());
+        }
         String label = switch (value) { case YES -> "예"; case NO -> "아니요"; case UNKNOWN -> "모르겠어요"; };
         var now = java.time.Instant.now();
         var user = ConsultationMessage.userInput(session, "면접복장 · " + field.question + " " + label, now);

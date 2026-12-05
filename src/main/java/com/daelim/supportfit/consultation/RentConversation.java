@@ -34,7 +34,7 @@ class RentConversation {
     @Transactional(readOnly=true)
     public List<ReviewSnapshots.Snapshot> snapshots(UUID id, String token) {
         sessions.requireOwnedSession(id, token);
-        return snapshots.list(id);
+        return snapshots.list(id, RentAnswerRepository.NOTICE_VERSION);
     }
 
     @Transactional(readOnly=true)
@@ -82,7 +82,8 @@ class RentConversation {
         }
         var result = RentNoticeReview.evaluate(age, a);
         repository.save(id, new RentAnswerRepository.State(state.revision()+1, a));
-        if (result.next() == null) snapshots.save(id, state.revision()+1, age.profileVersion(), result);
+        if (result.next() == null) snapshots.save(id, RentAnswerRepository.NOTICE_VERSION,
+                state.revision()+1, age.profileVersion(), result.status(), result.reasons());
         String reply = switch (result.next() == null ? "" : result.next()) {
             case "YEAR" -> "몇 년생인가요?";
             case "SEPARATE" -> "현재 부모님과 따로 거주하나요?";

@@ -13,28 +13,30 @@ class ReviewSnapshots {
     private final JdbcTemplate jdbc;
     ReviewSnapshots(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
-    void save(UUID id, int revision, int profileVersion, RentNoticeReview.Result result) {
+    void save(UUID id, UUID version, int revision, int profileVersion, String status, List<String> reasons) {
         jdbc.update("""
-                insert into rent_review_snapshot(session_id, revision, profile_version, notice_version, result_status, reasons)
+                insert into official_review_snapshot(session_id, revision, profile_version, notice_version, result_status, reasons)
                 values(?,?,?,?,?,?)
-                """, id, revision, profileVersion, RentAnswerRepository.NOTICE_VERSION,
-                result.status(), String.join("\n", result.reasons()));
+                """, id, revision, profileVersion, version, status, String.join("\n", reasons));
     }
 
-    List<Snapshot> list(UUID id) {
+    List<Snapshot> list(UUID id, UUID version) {
         return jdbc.query("""
                 select r.*, v.title, v.official_url,
-                  (r.profile_version <> c.profile_version or r.revision <> a.revision
+                  (r.profile_version <> c.profile_version or r.revision <> coalesce(
+                    case when r.notice_version=? then a.revision else i.revision end,0)
                     or p.current_version_id is distinct from r.notice_version or not s.enabled
                     or v.verification_status <> 'REVIEWED') as stale
-                from rent_review_snapshot r join consultation_session c on c.id=r.session_id
-                join rent_notice_answers a on a.session_id=r.session_id
+                from official_review_snapshot r join consultation_session c on c.id=r.session_id
+                left join rent_notice_answers a on a.session_id=r.session_id
+                left join (select session_id,max(revision) revision from interview_answer group by session_id) i on i.session_id=r.session_id
                 join program_version v on v.id=r.notice_version join program p on p.id=v.program_id
                 join data_source s on s.id=p.source_id
-                where r.session_id=? order by r.revision desc
+                where r.session_id=? and r.notice_version=coalesce(?,r.notice_version)
+                order by r.evaluated_at desc,r.revision desc,r.notice_version
                 """, (rs, n) -> new Snapshot(rs.getInt("revision"), rs.getObject("notice_version", UUID.class),
                 rs.getString("title"), rs.getString("official_url"), rs.getString("result_status"),
                 rs.getString("reasons").lines().toList(), rs.getObject("evaluated_at", OffsetDateTime.class),
-                rs.getBoolean("stale")), id);
+                rs.getBoolean("stale")), RentAnswerRepository.NOTICE_VERSION, id, version);
     }
 }
