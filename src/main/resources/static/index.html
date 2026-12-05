@@ -48,6 +48,10 @@
   <section id="thread" role="log" tabindex="0" aria-label="상담 메시지" aria-live="polite" aria-relevant="additions" hidden>
     <div class="incoming"><span class="avatar" aria-hidden="true">핏</span><div><strong>지원핏</strong><p class="bubble">어떤 지원이 필요하신가요?<br>사는 지역과 요즘 상황을 편하게 남겨주세요.</p></div></div>
     <div id="entries"></div>
+    <div id="turn-progress" hidden>
+      <div class="outgoing"><p class="bubble" id="pending-content"></p></div>
+      <small role="status">지원핏이 답변을 준비하고 있어요…</small>
+    </div>
   </section>
   <footer>
     <form id="age-review" hidden><label for="age-years" id="age-label">대화에서 읽은 나이</label>

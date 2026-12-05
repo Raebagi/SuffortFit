@@ -501,6 +501,10 @@ async function sendMessage(content, respondingTo) {
     if (sending || !content.trim()) return;
     sending = true;
     input.readOnly = true;
+    const progress = byId("turn-progress");
+    byId("pending-content").textContent = content;
+    progress.hidden = false;
+    byId("thread").scrollTop = byId("thread").scrollHeight;
     byId("erase").disabled = byId("send").disabled = true;
     try {
         if (!pendingTurn || pendingTurn.content !== content || pendingTurn.respondingTo !== respondingTo) {
@@ -510,6 +514,7 @@ async function sendMessage(content, respondingTo) {
         options.headers["Idempotency-Key"] = pendingTurn.key;
         const turn = await (await request("/chat/" + id + "/messages", options)).json();
         pendingTurn = null;
+        progress.hidden = true;
         append(turn);
         append(turn.reply);
         if (!respondingTo) input.value = "";
@@ -519,6 +524,8 @@ async function sendMessage(content, respondingTo) {
         report(error);
         if (pendingTurn && error instanceof TypeError) byId("notice").textContent = "전송 결과를 확인하지 못했습니다. 같은 메시지나 선택지를 다시 보내세요.";
     } finally {
+        progress.hidden = true;
+        byId("pending-content").textContent = "";
         sending = input.readOnly = false;
         byId("erase").disabled = byId("send").disabled = false;
         input.focus();
