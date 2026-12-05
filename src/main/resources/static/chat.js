@@ -1,4 +1,34 @@
 const byId = id => document.getElementById(id);
+function noticeDetails(versionId) {
+    const details = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = "지원 대상·내용·신청 방법 보기";
+    const content = document.createElement("div");
+    content.setAttribute("aria-live", "polite");
+    details.append(summary, content);
+    let loading = false;
+    let loaded = false;
+    details.ontoggle = async () => {
+        if (!details.open || loading || loaded) return;
+        loading = true;
+        content.textContent = "공고 내용을 불러오는 중입니다.";
+        try {
+            const response = await fetch("/api/v1/official-notices/versions/" + encodeURIComponent(versionId));
+            if (!response.ok) throw new Error();
+            const detail = await response.json();
+            content.replaceChildren(...detail.evidence.map(text => {
+                const paragraph = document.createElement("p");
+                paragraph.textContent = text;
+                return paragraph;
+            }));
+            if (!detail.evidence.length) content.textContent = "세부 내용은 원문을 확인해주세요.";
+            loaded = true;
+        } catch {
+            content.textContent = "상세 내용을 불러오지 못했습니다. 접었다가 다시 열어주세요.";
+        } finally { loading = false; }
+    };
+    return details;
+}
 byId("official-panel").ontoggle = async () => {
     if (!byId("official-panel").open) return;
     const panel = byId("official-notices");
@@ -35,6 +65,7 @@ byId("official-panel").ontoggle = async () => {
                     .toLocaleString("ko-KR", {timeZone:"Asia/Seoul"}) + " (한국시간)";
                 article.append(check);
             }
+            article.append(noticeDetails(notice.versionId));
             return article;
         }));
         if (!notices.length) panel.textContent = "확인한 공식 공고가 없습니다.";
