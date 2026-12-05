@@ -21,6 +21,28 @@ class OfficialMatchesTests {
     @Autowired SampleChecklist preparation;
     @Autowired JdbcTemplate jdbc;
 
+    @Autowired InterviewGuidance interviews;
+
+    @Test void interviewAnswersCanBeCorrectedAndStaleRequestsAreRejected() {
+        var session = sessions.create(true, "test-v1");
+        var id = session.sessionId();
+        var token = session.sessionToken();
+        var field = InterviewGuidance.Field.REGISTERED;
+        interviews.answer(id, token, field, InterviewGuidance.Answer.NO, 0);
+        var age = profiles.get(id, token);
+        assertThat(interviews.read(id, age).status()).isEqualTo("조건 불일치");
+        assertThat(interviews.read(id, age).steps()).hasSize(1);
+        assertThatThrownBy(() -> interviews.answer(id, token, field, InterviewGuidance.Answer.YES, 0))
+                .isInstanceOf(ResponseStatusException.class);
+        interviews.answer(id, token, field, InterviewGuidance.Answer.YES, 1);
+        interviews.answer(id, token, InterviewGuidance.Field.AGE, InterviewGuidance.Answer.YES, 2);
+        interviews.answer(id, token, InterviewGuidance.Field.INTERVIEW, InterviewGuidance.Answer.YES, 3);
+        interviews.answer(id, token, InterviewGuidance.Field.REMAINING, InterviewGuidance.Answer.UNKNOWN, 4);
+        assertThat(interviews.read(id, age).status()).isEqualTo("추가 확인 필요");
+        interviews.answer(id, token, InterviewGuidance.Field.REMAINING, InterviewGuidance.Answer.YES, 5);
+        assertThat(interviews.read(id, age).status()).isEqualTo("조건 충족 가능");
+    }
+
     @Test void confirmsRegionFiltersReviewedProgramsAndRestoresPreparation() {
         var created = sessions.create(true, "test-v1");
         var id = created.sessionId();

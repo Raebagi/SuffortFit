@@ -278,3 +278,5 @@ q(1~100자)·parentCode는 선택. 응답 `{items:[{code,name,parentCode}],nextC
 | PATCH /chat/{id}/region | expectedProfileVersion과 region(ANSAN, OTHER, SKIP)으로 탐색 지역을 확인한다. 이전 버전으로 변경하면 409를 반환한다. |
 | GET /chat/{id}/official-matches | 관심 분야와 확인한 지역으로 검토된 후보를 조회한다. state는 RESULTS, NO_MATCH, NO_DATA 중 하나이며 각 후보에 원문·접수 상태·판단 근거가 있다. |
 | GET /chat/{id}/official-rent-review/snapshots | 완료된 월세 판단을 최신순으로 반환한다. 당시의 상태·근거·공고 버전·평가 시각과 현재 다시 확인해야 하는지(stale)를 포함한다. |
+
+면접복장 후보의 interview에는 현재 답변 revision과 확인할 질문 목록이 있다. PUT /chat/{id}/interview-review/{field}에 answer(YES, NO, UNKNOWN)와 revision을 보내면 추가된 대화 항목을 반환한다. 질문은 주민등록, 연령, 면접 예정, 연간 이용 횟수 순서이며 같은 날 확인된 만 나이는 재사용한다. 이전 revision이나 현재 답할 수 없는 질문은 409로 처리한다.

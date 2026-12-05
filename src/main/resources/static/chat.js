@@ -41,7 +41,7 @@ async function loadNotices() {
         const data = await response.json();
         if (sequence !== noticeRequest || sessionId !== id) return;
         const notices = sessionId ? data.candidates : data.map(notice => ({notice}));
-        panel.replaceChildren(...notices.map(({notice, assessment, reasons, guided}) => {
+        panel.replaceChildren(...notices.map(({notice, assessment, reasons, guided, interview}) => {
             const article = document.createElement("article");
             const link = document.createElement("a");
             link.href = notice.officialUrl;
@@ -77,7 +77,8 @@ async function loadNotices() {
                 article.append(check);
             }
             article.append(noticeDetails(notice.versionId));
-            if (sessionId && notice.versionId === "00000000-0000-4000-8000-000000000013") {
+            if (sessionId && interview) {
+                article.append(interviewQuestions(sessionId, interview));
                 article.append(preparationChecklist(notice, "ansan-interview-2026-v1"));
             }
             if (sessionId && guided) {
@@ -474,3 +475,32 @@ async function loadReviewHistory() {
     }
 }
 byId("review-history").ontoggle = loadReviewHistory;
+
+function interviewQuestions(sessionId, review) {
+    const section = document.createElement("section");
+    for (const step of review.steps) {
+        const label = document.createElement("label");
+        label.textContent = step.question + " ";
+        const select = document.createElement("select");
+        select.append(new Option("선택해주세요", ""));
+        for (const [value, text] of [["YES","예"],["NO","아니요"],["UNKNOWN","모르겠어요"]]) {
+            select.append(new Option(text, value));
+        }
+        select.value = step.answer ?? "";
+        select.options[0].disabled = true;
+        select.onchange = async () => {
+            section.querySelectorAll("select").forEach(item => item.disabled = true);
+            try {
+                const options = jsonPost({answer:select.value, revision:review.revision});
+                options.method = "PUT";
+                const response = await request("/chat/" + sessionId + "/interview-review/" + step.field, options);
+                const entries = await response.json();
+                if (id === sessionId) entries.forEach(append);
+            } catch (error) { report(error); }
+            finally { if (id === sessionId) await loadNotices(); }
+        };
+        label.append(select);
+        section.append(label);
+    }
+    return section;
+}

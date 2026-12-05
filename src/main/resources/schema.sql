@@ -215,3 +215,11 @@ CREATE TABLE rent_review_snapshot (
     evaluated_at timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY(session_id, revision)
 );
+
+CREATE TABLE interview_answer (
+    session_id uuid NOT NULL REFERENCES consultation_session(id) ON DELETE CASCADE,
+    field_key varchar(24) NOT NULL,
+    answer varchar(8) NOT NULL,
+    revision integer NOT NULL,
+    PRIMARY KEY(session_id, field_key)
+);
