@@ -1,5 +1,5 @@
 const byId = id => document.getElementById(id);
-function noticeDetails(versionId) {
+function noticeDetails(versionId, sessionId = null) {
     const details = document.createElement("details");
     const summary = document.createElement("summary");
     summary.textContent = "지원 대상·신청 방법·준비 서류 보기";
@@ -25,7 +25,9 @@ function noticeDetails(versionId) {
             const heading = document.createElement("strong");
             heading.textContent = "준비 서류";
             content.append(heading);
-            if (detail.documents?.length) {
+            if (sessionId && detail.documents?.length) {
+                await showDocumentProgress(content, sessionId, versionId);
+            } else if (detail.documents?.length) {
                 const list = document.createElement("ul");
                 for (const name of detail.documents) {
                     const item = document.createElement("li");
@@ -45,6 +47,48 @@ function noticeDetails(versionId) {
     };
     return details;
 }
+async function showDocumentProgress(content, sessionId, versionId) {
+    const path = "/chat/" + sessionId + "/versions/" + versionId + "/documents";
+    const panel = document.createElement("div");
+    panel.className = "check-items";
+    const status = document.createElement("p");
+    status.setAttribute("role", "status");
+    content.append(status, panel);
+    async function load() {
+        const response = await fetch(path, {cache:"no-store"});
+        if (!response.ok) throw new Error();
+        render(await response.json());
+    }
+    function render(items) {
+        status.textContent = items.filter(item => item.prepared).length + " / " + items.length + "개 서류 준비 완료";
+        panel.replaceChildren(...items.map(item => {
+            const label = document.createElement("label");
+            const box = document.createElement("input");
+            box.type = "checkbox";
+            box.checked = item.prepared;
+            box.onchange = async () => {
+                panel.querySelectorAll("input").forEach(input => input.disabled = true);
+                try {
+                    const options = jsonPost({prepared:box.checked, revision:item.revision});
+                    const response = await fetch(path + "/" + item.id, {...options, method:"PUT"});
+                    if (!response.ok) throw new Error();
+                    render(await response.json());
+                } catch {
+                    try {
+                        await load();
+                        status.textContent += " · 최신 상태를 불러왔습니다. 선택을 확인해주세요.";
+                    } catch {
+                        status.textContent = "저장 상태를 확인할 수 없습니다. 새로고침해주세요.";
+                    }
+                }
+            };
+            label.append(box, " " + item.name);
+            return label;
+        }));
+    }
+    await load();
+}
+
 let noticeRequest = 0;
 async function loadNotices() {
     if (!byId("official-panel").open) return;
@@ -92,7 +136,7 @@ async function loadNotices() {
                     .toLocaleString("ko-KR", {timeZone:"Asia/Seoul"}) + " (한국시간)";
                 article.append(check);
             }
-            article.append(noticeDetails(notice.versionId));
+            article.append(noticeDetails(notice.versionId, sessionId));
             if (sessionId && interview) {
                 article.append(interviewQuestions(sessionId, interview));
                 article.append(preparationChecklist(notice, "ansan-interview-2026-v1"));
