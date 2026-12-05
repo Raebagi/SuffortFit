@@ -26,6 +26,13 @@ public class ApiExceptionHandler {
                 "공식 출처에 연결할 수 없습니다. 잠시 후 다시 확인해주세요.", List.of(), UUID.randomUUID().toString()));
     }
 
+    @ExceptionHandler(com.daelim.supportfit.consultation.ProcessingTimeout.class)
+    @ResponseStatus(HttpStatus.GATEWAY_TIMEOUT)
+    public ApiErrorResponse processingTimeout() {
+        return new ApiErrorResponse(new ApiErrorResponse.ErrorBody("PROCESSING_TIMEOUT",
+                "응답 시간이 초과되었습니다. 같은 메시지를 다시 보내주세요.", List.of(), UUID.randomUUID().toString()));
+    }
+
     @ExceptionHandler(RateLimitExceeded.class)
     public ResponseEntity<ApiErrorResponse> limited(RateLimitExceeded exception) {
         return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)

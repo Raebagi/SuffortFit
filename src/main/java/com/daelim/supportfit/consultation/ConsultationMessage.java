@@ -42,6 +42,10 @@ public class ConsultationMessage {
         return create(session, content, createdAt, Role.ASSISTANT, ProcessingStatus.SUCCEEDED);
     }
 
+    void markFailed() {
+        processingStatus = ProcessingStatus.FAILED;
+    }
+
     void markProcessed() {
         processingStatus = ProcessingStatus.SUCCEEDED;
     }

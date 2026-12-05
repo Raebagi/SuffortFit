@@ -51,6 +51,8 @@ class OllamaIntent {
             var content = json.readTree(envelope.path("message").path("content").asString(""));
             if (content == null || !content.isObject() || content.size() != 1) return Topic.OTHER;
             return Topic.valueOf(content.path("topic").asString(""));
+        } catch (java.net.http.HttpTimeoutException timeout) {
+            throw new ProcessingTimeout();
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             return Topic.OTHER;

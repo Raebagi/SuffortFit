@@ -14,6 +14,26 @@ class ChatReplayTests {
     @Autowired ChatTurnService turns;
     @Autowired ConsultationSessionService sessions;
     @Autowired JdbcTemplate jdbc;
+    @org.springframework.test.context.bean.override.mockito.MockitoBean OllamaIntent intent;
+
+    @Test
+    void timeoutResumesTheSavedMessageAndReplaysItsReply() {
+        var session = sessions.create(true, "test");
+        var id = session.sessionId();
+        var token = session.sessionToken();
+        var key = UUID.randomUUID();
+        String input = "도움이 필요해요";
+        org.mockito.Mockito.when(intent.classify(input)).thenThrow(new ProcessingTimeout()).thenReturn(OllamaIntent.Topic.HOUSING);
+        assertThatThrownBy(() -> turns.send(id, token, input, null, key)).isInstanceOf(ProcessingTimeout.class);
+        UUID saved = jdbc.queryForObject("select id from message where session_id=? and processing_status='FAILED'", UUID.class, id);
+        assertThatThrownBy(() -> turns.send(id, token, "다른 내용", null, key)).isInstanceOf(ResponseStatusException.class);
+        var resumed = turns.send(id, token, input, null, key);
+        assertThat(resumed.user().getId()).isEqualTo(saved);
+        assertThat(resumed.user().getProcessingStatus()).isEqualTo(ConsultationMessage.ProcessingStatus.SUCCEEDED);
+        assertThat(resumed.reply().getContent()).isEqualTo(LocalFollowUp.RENT);
+        assertThat(turns.send(id, token, input, null, key).reply().getId()).isEqualTo(resumed.reply().getId());
+        assertThat(jdbc.queryForObject("select count(*) from message where session_id=?", Integer.class, id)).isEqualTo(2);
+    }
 
     @Test
     void replaysAnswerEvenAfterItsQuestionIsNoLongerCurrent() {
