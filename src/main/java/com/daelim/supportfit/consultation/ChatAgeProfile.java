@@ -45,6 +45,19 @@ class ChatAgeProfile {
         return view(session);
     }
 
+    @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public Summary summary(UUID id, String token) {
+        var session = sessions.requireOwnedSession(id, token);
+        var housing = jdbc.query("""
+                select state, trim(both '"' from cast(value_json as varchar))
+                from profile_fact where session_id=? and field_key='housingType'
+                """, rs -> rs.next() ? new Housing(rs.getString(1), rs.getString(2)) : null, id);
+        return new Summary(view(session), housing);
+    }
+
+    record Housing(String state, String value) {}
+    record Summary(View age, Housing housing) {}
+
     private View view(ConsultationSession session) {
         return jdbc.query("""
                 select cast(y.value_json as varchar), y.state, b.state,

@@ -5,6 +5,10 @@
 <header><div class="brand"><span class="logo" aria-hidden="true">핏</span>지원핏</div><span class="sub">개인 지원 상담</span></header>
 <main>
   <div class="bar"><div><small>내 상담</small><h1>상담 대화</h1></div><button id="erase" class="quiet" hidden>대화 삭제</button></div>
+  <details id="profile-summary" hidden><summary>내 상담 정보</summary>
+    <dl><dt>나이</dt><dd id="summary-age">아직 입력하지 않았습니다.</dd>
+        <dt>주거 유형</dt><dd id="summary-housing">아직 입력하지 않았습니다.</dd></dl>
+  </details>
   <section id="thread" aria-label="상담 메시지" aria-live="polite">
     <div class="incoming"><span class="avatar" aria-hidden="true">핏</span><div><strong>지원핏</strong><p class="bubble">어떤 지원이 필요하신가요?<br>사는 지역과 요즘 상황을 편하게 남겨주세요.</p></div></div>
     <div id="entries"></div>

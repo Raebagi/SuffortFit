@@ -20,8 +20,22 @@ function renderAge(view) {
     byId("age-date").value = view.ageAsOf ?? "";
     byId("age-label").textContent = view.state === "CONFIRMED" ? "확인한 나이" : "대화에서 읽은 나이가 맞나요?";
 }
-async function refreshAge() {
-    renderAge(await (await request("/chat/" + id + "/age")).json());
+const housingNames = {MONTHLY_RENT:"월세", JEONSE:"전세", OWNED:"자가", OTHER:"그 외 거주 형태"};
+const missingText = {UNKNOWN:"잘 모르겠어요", SKIPPED:"건너뜀"};
+function describeAge(age) {
+    if (!age.state) return "아직 입력하지 않았습니다.";
+    if (missingText[age.state]) return missingText[age.state];
+    if (age.state === "PROPOSED") return age.years + "세 · 사용자 확인 필요";
+    if (age.ageBasis === "INTERNATIONAL" && age.ageAsOf) return "만 " + age.years + "세 · " + age.ageAsOf + " 기준";
+    return age.years + "세 · 만 나이 여부와 기준일 확인 필요";
+}
+async function refreshProfile() {
+    const profile = await (await request("/chat/" + id + "/profile-summary")).json();
+    renderAge(profile.age);
+    byId("summary-age").textContent = describeAge(profile.age);
+    const housing = profile.housing;
+    byId("summary-housing").textContent = housing?.state === "CONFIRMED"
+        ? housingNames[housing.value] + " · 확인됨" : missingText[housing?.state] ?? "아직 입력하지 않았습니다.";
 }
 async function reviewAge(years) {
     try {
@@ -29,7 +43,8 @@ async function reviewAge(years) {
         const ageAsOf = ageBasis === "INTERNATIONAL" ? byId("age-date").value : null;
         const options = jsonPost({expectedProfileVersion:ageVersion, years, ageBasis, ageAsOf});
         options.method = "PATCH";
-        renderAge(await (await request("/chat/" + id + "/age", options)).json());
+        await request("/chat/" + id + "/age", options);
+        await refreshProfile();
         byId("notice").textContent = years === null ? "나이 확인을 건너뛰었습니다." : "선택한 나이 정보를 저장했습니다.";
     } catch (error) { report(error); }
 }
@@ -42,11 +57,14 @@ const timeFormat = new Intl.DateTimeFormat("ko-KR", {hour:"numeric", minute:"2-d
 const dateFormat = new Intl.DateTimeFormat("ko-KR", {dateStyle:"long"});
 
 function showChat(active) {
+    byId("profile-summary").hidden = !active;
     byId("composer").hidden = !active;
     byId("erase").hidden = !active;
     byId("consent").hidden = active;
 }
 function reset() {
+    byId("profile-summary").open = false;
+    byId("summary-age").textContent = byId("summary-housing").textContent = "아직 입력하지 않았습니다.";
     id = null;
     sessionStorage.removeItem(key);
     byId("entries").replaceChildren();
@@ -144,7 +162,7 @@ async function sendMessage(content, respondingTo) {
         append(turn.reply);
         if (!respondingTo) input.value = "";
         byId("notice").textContent = "";
-        await refreshAge();
+        await refreshProfile();
     } catch (error) { report(error); }
     finally {
         sending = input.readOnly = false;
@@ -173,7 +191,7 @@ async function restore() {
         const history = await (await request("/chat/" + id + "/messages")).json();
         history.forEach(append);
         showChat(true);
-        await refreshAge();
+        await refreshProfile();
     } catch (error) { report(error); }
 }
 restore();

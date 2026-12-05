@@ -38,6 +38,12 @@ public class ChatController {
         return ageProfile.get(id, token);
     }
 
+    @GetMapping("/{id}/profile-summary")
+    public ResponseEntity<ChatAgeProfile.Summary> summary(@PathVariable UUID id,
+            @CookieValue(value="supportfit_chat", defaultValue="") String token) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ageProfile.summary(id, token));
+    }
+
     @PatchMapping(value="/{id}/age", consumes=MediaType.APPLICATION_JSON_VALUE)
     public ChatAgeProfile.View reviewAge(@PathVariable UUID id, @CookieValue(value="supportfit_chat", defaultValue="") String token,
             @Valid @RequestBody ChatAgeProfile.Review change) {
