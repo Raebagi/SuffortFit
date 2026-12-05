@@ -53,7 +53,21 @@ function rentReviewPanel(notice, sessionId) {
                     button(label, () => update(result.next, value));
                 }
             } else {
-                line("신청 준비 · 위의 원문 링크에서 첨부 공고문의 제출 서류와 접수 기간을 확인하세요.");
+                const checklist = document.createElement("details");
+                const summary = document.createElement("summary");
+                summary.textContent = "신청 준비 체크리스트";
+                const source = document.createElement("a");
+                source.href = notice.officialUrl;
+                source.textContent = "안산시 원문과 첨부 공고문 확인";
+                source.target = "_blank";
+                source.rel = "noopener noreferrer";
+                const progress = document.createElement("p");
+                progress.setAttribute("role", "status");
+                const items = document.createElement("div");
+                items.className = "check-items";
+                checklist.append(summary, source, progress, items);
+                panel.append(checklist);
+                bindChecklist(checklist, "ansan-rent-2026-v2");
 
             }
             button("답변 처음부터 수정", () => update("START"));
