@@ -38,6 +38,7 @@ public class OfficialNoticeCatalog {
             String status = "접수 상태 확인 필요";
             if (end != null && today.isAfter(end)) status = "접수 마감";
             else if (start != null && today.isBefore(start)) status = "접수 예정";
+            else if (start != null && end != null && "FIXED".equals(row.getString("period_type"))) status = "공고상 접수 기간 내";
             String result = row.getString("period_check_result");
             if (result != null && !"MATCHED".equals(result)) status = "접수 상태 확인 필요";
             return new Notice(row.getString("category"), row.getString("title"), row.getString("agency"), row.getString("official_url"),
