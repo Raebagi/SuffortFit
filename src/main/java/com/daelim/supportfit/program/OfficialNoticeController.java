@@ -15,7 +15,8 @@ class OfficialNoticeController {
     OfficialNoticeController(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
     record Notice(String title, String agency, String officialUrl, LocalDate start, LocalDate end,
-                  String status, OffsetDateTime verifiedAt, OffsetDateTime periodCheckedAt) {}
+                  String status, OffsetDateTime verifiedAt, OffsetDateTime periodCheckedAt,
+                  String periodCheckResult, OffsetDateTime periodAttemptedAt) {}
 
     @GetMapping("/api/v1/official-notices")
     public List<Notice> notices() {
@@ -31,9 +32,12 @@ class OfficialNoticeController {
             String status = "접수 상태 확인 필요";
             if (end != null && today.isAfter(end)) status = "접수 마감";
             else if (start != null && today.isBefore(start)) status = "접수 예정";
+            String result = row.getString("period_check_result");
+            if (result != null && !"MATCHED".equals(result)) status = "접수 상태 확인 필요";
             return new Notice(row.getString("title"), row.getString("agency"), row.getString("official_url"),
                     start, end, status, row.getObject("last_verified_at", OffsetDateTime.class),
-                    row.getObject("period_checked_at", OffsetDateTime.class));
+                    row.getObject("period_checked_at", OffsetDateTime.class), result,
+                    row.getObject("period_attempted_at", OffsetDateTime.class));
         });
     }
 }

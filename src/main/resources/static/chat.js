@@ -14,10 +14,21 @@ byId("official-panel").ontoggle = async () => {
             link.target = "_blank";
             link.rel = "noopener noreferrer";
             const period = document.createElement("p");
-            period.textContent = notice.status + " · " + notice.start + " ~ " + notice.end;
+            const warning = {
+                CHANGED: "공식 원문의 신청 기간이 변경됐습니다. 원문에서 최신 일정을 확인해주세요.",
+                UNAVAILABLE: "공식 사이트에 연결하지 못했습니다.",
+                UNREADABLE: "원문에서 공고 번호와 신청 기간을 확인할 수 없었습니다."
+            }[notice.periodCheckResult];
+            period.textContent = notice.status + (warning ? " · 기존 확인 기간 " : " · ") + notice.start + " ~ " + notice.end;
             const source = document.createElement("small");
             source.textContent = notice.agency + " · 원문 확인 " + new Date(notice.verifiedAt).toLocaleString("ko-KR", {timeZone:"Asia/Seoul"}) + " (한국시간)";
             article.append(link, period, source);
+            if (warning) {
+                const message = document.createElement("p");
+                message.textContent = warning + " (확인 시도 " + new Date(notice.periodAttemptedAt)
+                    .toLocaleString("ko-KR", {timeZone:"Asia/Seoul"}) + " 한국시간)";
+                article.append(message);
+            }
             if (notice.periodCheckedAt) {
                 const check = document.createElement("p");
                 check.textContent = "신청 기간 자동 확인 " + new Date(notice.periodCheckedAt)

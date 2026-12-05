@@ -28,7 +28,8 @@ class AnsanPeriodCheck {
             var page = Jsoup.connect(URL).userAgent("SupportFit/0.1").timeout(12000)
                     .maxBodySize(2_000_000).followRedirects(false).get();
             if (!recordMatch(page)) log.warn("안산시 공고 신청 기간 재확인 필요 (1667910)");
-        } catch (IOException | DateTimeException exception) {
+        } catch (IOException exception) {
+            recordFailure("UNAVAILABLE");
             log.warn("안산시 공고 재확인 실패 (1667910): {}", exception.getClass().getSimpleName());
         }
     }
@@ -37,18 +38,36 @@ class AnsanPeriodCheck {
         for (var table : page.select("table")) {
             if (!"안산시 공고 제2026-709호".equals(cell(table, "고시공고번호"))) continue;
             var match = PERIOD.matcher(cell(table, "내용"));
-            if (!match.find()) return false;
-            var start = LocalDate.of(Integer.parseInt(match.group(1)), Integer.parseInt(match.group(2)), Integer.parseInt(match.group(3)));
-            var end = LocalDate.of(Integer.parseInt(match.group(4)), Integer.parseInt(match.group(5)), Integer.parseInt(match.group(6)));
-            if (match.find()) return false;
-            return jdbc.update("""
-                    update program_version set period_checked_at=current_timestamp
-                    where official_url=? and start_date=? and end_date=? and verification_status='REVIEWED'
-                    and id in (select p.current_version_id from program p join data_source s on s.id=p.source_id
-                               where s.enabled and p.external_id='WWW13/1667910')
-                    """, URL, start, end) == 1;
+            if (!match.find()) break;
+            try {
+                var start = LocalDate.of(Integer.parseInt(match.group(1)), Integer.parseInt(match.group(2)), Integer.parseInt(match.group(3)));
+                var end = LocalDate.of(Integer.parseInt(match.group(4)), Integer.parseInt(match.group(5)), Integer.parseInt(match.group(6)));
+                if (match.find() || end.isBefore(start)) break;
+                int matched = jdbc.update("""
+                        update program_version set period_checked_at=current_timestamp,
+                            period_attempted_at=current_timestamp,period_check_result='MATCHED'
+                        where official_url=? and start_date=? and end_date=? and verification_status='REVIEWED'
+                        and id in (select p.current_version_id from program p join data_source s on s.id=p.source_id
+                                   where s.enabled and p.external_id='WWW13/1667910')
+                        """, URL, start, end);
+                if (matched == 1) return true;
+                recordFailure("CHANGED");
+                return false;
+            } catch (DateTimeException invalidDate) {
+                break;
+            }
         }
+        recordFailure("UNREADABLE");
         return false;
+    }
+
+    void recordFailure(String result) {
+        jdbc.update("""
+                update program_version set period_check_result=?,period_attempted_at=current_timestamp
+                where official_url=? and verification_status='REVIEWED'
+                and id in (select p.current_version_id from program p join data_source s on s.id=p.source_id
+                           where s.enabled and p.external_id='WWW13/1667910')
+                """, result, URL);
     }
 
     private static String cell(org.jsoup.nodes.Element table, String label) {
