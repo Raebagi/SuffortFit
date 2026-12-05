@@ -293,22 +293,35 @@ byId("interest-edit").onsubmit = async event => {
     } catch (error) { report(error); }
     finally { button.disabled = false; }
 };
-byId("region-edit").onsubmit = async event => {
-    event.preventDefault();
-    const button = event.currentTarget.querySelector("button");
-    button.disabled = true;
+async function saveRegion(region) {
+    const controls = [...document.querySelectorAll("#region-edit button, #region-confirm button")];
+    if (controls.some(button => button.disabled)) return;
+    controls.forEach(button => button.disabled = true);
     try {
-        const options = jsonPost({expectedProfileVersion:ageVersion, region:byId("region-choice").value});
+        const options = jsonPost({expectedProfileVersion:ageVersion, region});
         options.method = "PATCH";
         await request("/chat/" + id + "/region", options);
         await refreshProfile();
         byId("notice").textContent = "지역 선택을 반영했습니다.";
     } catch (error) { report(error); }
-    finally { button.disabled = false; }
+    finally { controls.forEach(button => button.disabled = false); }
+}
+byId("region-edit").onsubmit = event => {
+    event.preventDefault();
+    return saveRegion(byId("region-choice").value);
+};
+byId("region-confirm").onsubmit = event => {
+    event.preventDefault();
+    if (event.submitter) return saveRegion(event.submitter.value);
 };
 async function refreshProfile() {
     const profile = await (await request("/chat/" + id + "/profile-summary")).json();
+    renderAge(profile.age);
     byId("region-choice").value = profile.region?.region ?? "";
+    const regionPrompt = byId("region-confirm");
+    const revealRegion = regionPrompt.hidden && profile.region?.state === "PROPOSED";
+    regionPrompt.hidden = profile.region?.state !== "PROPOSED";
+    if (revealRegion) byId("thread").scrollTop = byId("thread").scrollHeight;
     byId("region-state").textContent = {PROPOSED:"대화에서 안산시를 읽었습니다. 거주 지역이 맞나요?", CONFIRMED:"확인됨", SKIPPED:"건너뜀"}[profile.region?.state] ?? "";
     for (const box of interestBoxes) box.checked = profile.interests.includes(box.value);
     const sample = profile.matchingSamples.find(item => item.programKey === "rent");
@@ -343,7 +356,6 @@ async function refreshProfile() {
     byId("sample-panel").hidden = false;
     if (byId("official-panel").open) await loadNotices();
     if (byId("review-history").open) await loadReviewHistory();
-    renderAge(profile.age);
     byId("summary-age").textContent = describeAge(profile.age);
     const housing = profile.housing;
     byId("housing-edit").hidden = !housing;
@@ -394,6 +406,7 @@ function showChat(active) {
     byId("consent").hidden = active;
 }
 function reset() {
+    byId("region-confirm").hidden = true;
     byId("interest-edit").reset();
     pendingTurn = null;
     byId("housing-edit").hidden = true;

@@ -54,6 +54,13 @@
       <button type="button">면접 준비에 드는 비용을 지원받고 싶어요.</button>
       <button type="button">우리 지역에서 받을 수 있는 지원이 궁금해요.</button>
     </div>
+    <form id="region-confirm" hidden>
+      <fieldset><legend>현재 안산시에 거주하시나요?</legend>
+        <button value="ANSAN">네, 안산시예요</button>
+        <button value="OTHER" class="quiet">다른 지역이에요</button>
+        <button value="SKIP" class="quiet">건너뛰기</button>
+      </fieldset>
+    </form>
     <div id="turn-progress" hidden>
       <div class="outgoing"><p class="bubble" id="pending-content"></p></div>
       <small role="status">지원핏이 답변을 준비하고 있어요…</small>
