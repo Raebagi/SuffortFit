@@ -294,3 +294,5 @@ q(1~100자)·parentCode는 선택. 응답 `{items:[{code,name,parentCode}],nextC
 `GET /chat/{session}/versions/{version}/submission`은 상담 소유자의 제출 기록을 반환한다. 초기값은 `{"status":"PREPARING","revision":0}`이다. 같은 경로의 PUT에 `status`와 현재 `revision`을 보내면 사용자가 제출했다고 기록하거나 준비 상태로 되돌릴 수 있다. 제출 상태는 `SUBMITTED_BY_USER`이며 기관의 접수·심사 결과는 별도로 확인한다. 오래된 revision은 409를 반환한다. 제출을 기록한 공고는 체크한 서류가 없어도 준비 목록에 나타나며 목록의 `submittedByUser`가 true가 된다.
 
 로컬 검수 게시 요청의 선택 필드 `steps`에는 원문에서 확인한 신청 단계를 순서대로 입력한다(최대 30개, 각 200자). `GET /api/v1/official-notices/versions/{versionId}`는 `steps` 배열에 단계 ID, 1부터 시작하는 ordinal, title, evidenceChunkId를 반환한다. 검수된 단계가 없는 기존 공고는 빈 배열을 반환한다.
+
+상담 중 `GET /chat/{session}/versions/{version}/steps`는 검수한 신청 단계를 원문 순서로 반환한다. 각 항목에는 id, name, prepared, revision이 있다. 같은 경로의 `/{step}`에 PUT으로 prepared와 현재 revision을 보내면 해당 상담의 체크를 변경한다. 다른 공고 버전의 단계는 404, 이전 revision은 409를 반환한다. 준비 목록은 단계만 체크한 공고도 포함하며 completedSteps와 totalSteps를 제공한다.

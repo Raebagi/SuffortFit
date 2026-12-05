@@ -30,7 +30,7 @@ function noticeDetails(versionId, sessionId = null) {
             heading.textContent = "준비 서류";
             content.append(heading);
             if (sessionId && detail.documents?.length) {
-                await showDocumentProgress(content, sessionId, versionId);
+                await showPreparationProgress(content, sessionId, versionId, "documents");
             } else if (detail.documents?.length) {
                 const list = document.createElement("ul");
                 for (const name of detail.documents) {
@@ -47,13 +47,18 @@ function noticeDetails(versionId, sessionId = null) {
             if (detail.steps?.length) {
                 const title = document.createElement("strong");
                 title.textContent = "신청 순서";
-                const list = document.createElement("ol");
-                for (const step of detail.steps) {
-                    const item = document.createElement("li");
-                    item.textContent = step.title;
-                    list.append(item);
+                content.append(title);
+                if (sessionId) {
+                    await showPreparationProgress(content, sessionId, versionId, "steps");
+                } else {
+                    const list = document.createElement("ol");
+                    for (const step of detail.steps) {
+                        const item = document.createElement("li");
+                        item.textContent = step.title;
+                        list.append(item);
+                    }
+                    content.append(list);
                 }
-                content.append(title, list);
             }
             if (detail.applicationUrl) {
                 const link = document.createElement("a");
@@ -119,11 +124,11 @@ async function showSubmission(content, sessionId, versionId) {
     catch { status.textContent = "제출 기록을 불러오지 못했습니다."; button.textContent = "다시 확인"; }
     finally { button.disabled = false; }
 }
-async function showDocumentProgress(content, sessionId, versionId) {
-    const path = "/chat/" + sessionId + "/versions/" + versionId + "/documents";
+async function showPreparationProgress(content, sessionId, versionId, kind) {
+    const path = "/chat/" + sessionId + "/versions/" + versionId + "/" + kind;
     const panel = document.createElement("div");
     panel.className = "check-items";
-    panel.dataset.documentVersion = versionId;
+    panel.dataset.preparationPath = path;
     const status = document.createElement("p");
     status.setAttribute("role", "status");
     content.append(status, panel);
@@ -132,10 +137,11 @@ async function showDocumentProgress(content, sessionId, versionId) {
         if (!response.ok) throw new Error();
         render(await response.json());
     }
-    panel.addEventListener("documents-saved", event => render(event.detail));
+    panel.addEventListener("preparation-saved", event => render(event.detail));
     function render(items) {
-        status.textContent = items.filter(item => item.prepared).length + " / " + items.length + "개 서류 준비 완료";
-        panel.replaceChildren(...items.map(item => {
+        const labelText = kind === "steps" ? "개 신청 단계 완료" : "개 서류 준비 완료";
+        status.textContent = items.filter(item => item.prepared).length + " / " + items.length + labelText;
+        panel.replaceChildren(...items.map((item, index) => {
             const label = document.createElement("label");
             const box = document.createElement("input");
             box.type = "checkbox";
@@ -148,9 +154,9 @@ async function showDocumentProgress(content, sessionId, versionId) {
                     if (!response.ok) throw new Error();
                     const saved = await response.json();
                     if (id !== sessionId) return;
-                    for (const view of document.querySelectorAll("[data-document-version]")) {
-                        if (view.dataset.documentVersion === versionId) {
-                            view.dispatchEvent(new CustomEvent("documents-saved", {detail:saved}));
+                    for (const view of document.querySelectorAll("[data-preparation-path]")) {
+                        if (view.dataset.preparationPath === path) {
+                            view.dispatchEvent(new CustomEvent("preparation-saved", {detail:saved}));
                         }
                     }
                     if (byId("prepared-panel").open) await loadPreparedNotices();
@@ -163,7 +169,7 @@ async function showDocumentProgress(content, sessionId, versionId) {
                     }
                 }
             };
-            label.append(box, " " + item.name);
+            label.append(box, " " + (kind === "steps" ? (index + 1) + ". " : "") + item.name);
             return label;
         }));
     }
@@ -789,6 +795,7 @@ async function loadPreparedNotices() {
         const existing = new Map([...list.children].map(article => [article.dataset.version, article]));
         const rows = notices.map(notice => {
             const progressText = (notice.total ? notice.prepared + " / " + notice.total + "개 서류 준비 완료" : "등록된 준비 서류 없음")
+                    + (notice.totalSteps ? " · 신청 단계 " + notice.completedSteps + " / " + notice.totalSteps + "개 완료" : "")
                     + (notice.submittedByUser ? " · 내가 제출했다고 기록함" : "")
                     + (notice.current ? "" : " · 이전 버전");
             const previous = existing.get(notice.versionId);
@@ -811,7 +818,7 @@ async function loadPreparedNotices() {
         if (rows.some((row, index) => list.children[index] !== row) || list.children.length !== rows.length) {
             list.replaceChildren(...rows);
         }
-        if (!notices.length) list.textContent = "공고 상세에서 서류를 체크하거나 제출을 기록하면 여기에 표시됩니다.";
+        if (!notices.length) list.textContent = "공고 상세에서 준비 서류나 신청 단계를 체크하거나 제출을 기록하면 여기에 표시됩니다.";
     } catch {
         if (sequence === preparedRequest && id === sessionId) list.textContent = "목록을 불러오지 못했습니다. 접었다가 다시 열어주세요.";
     }
