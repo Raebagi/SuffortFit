@@ -26,7 +26,12 @@
     <form id="housing-edit" hidden><label for="housing-choice">현재 거주 형태</label>
       <select id="housing-choice" required><option value="">선택해주세요</option></select><button>저장</button></form>
   </details>
-  <details id="official-panel"><summary id="official-heading">공식 공고 확인</summary><div id="official-notices" aria-live="polite"></div></details>
+  <details id="official-panel"><summary id="official-heading">공식 공고 확인</summary>
+    <label for="notice-period">접수 상태</label>
+    <select id="notice-period"><option value="">전체</option><option value="OPEN">공고상 접수 기간 내</option>
+      <option value="UPCOMING">접수 예정</option><option value="CLOSED">접수 마감</option><option value="UNKNOWN">확인 필요</option></select>
+    <p id="period-empty" hidden>선택한 접수 상태의 공고가 없습니다. <button type="button" class="quiet" id="clear-period">전체 보기</button></p>
+    <div id="official-notices" aria-live="polite"></div></details>
   <details id="prepared-panel" hidden><summary>서류 준비 · 내 제출 기록</summary><div id="prepared-list" aria-live="polite"></div></details>
   <details id="review-history" hidden><summary>이전 공고 판단 기록</summary><div id="review-records" aria-live="polite"></div></details>
   <details id="sample-panel" hidden><summary>연습 공고 추천</summary>

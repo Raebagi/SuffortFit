@@ -15,9 +15,14 @@ public class OfficialNoticeCatalog {
 
     public record Notice(String category, String title, String agency, String officialUrl, LocalDate start, LocalDate end,
                   String status, OffsetDateTime verifiedAt, OffsetDateTime periodCheckedAt,
-                  String periodCheckResult, OffsetDateTime periodAttemptedAt, UUID versionId) {}
+                  String periodCheckResult, OffsetDateTime periodAttemptedAt, UUID versionId, RecruitmentStatus recruitmentStatus) {}
 
+    public enum RecruitmentStatus {
+        OPEN("공고상 접수 기간 내"), UPCOMING("접수 예정"), CLOSED("접수 마감"), UNKNOWN("접수 상태 확인 필요");
 
+        final String label;
+        RecruitmentStatus(String label) { this.label = label; }
+    }
 
     public boolean allEnabledSourcesFailed() {
         return Boolean.TRUE.equals(jdbc.queryForObject("""
@@ -44,16 +49,16 @@ public class OfficialNoticeCatalog {
             var start = row.getObject("start_date", LocalDate.class);
             var end = row.getObject("end_date", LocalDate.class);
             var today = LocalDate.now(ZoneId.of(row.getString("timezone")));
-            String status = "접수 상태 확인 필요";
-            if (end != null && today.isAfter(end)) status = "접수 마감";
-            else if (start != null && today.isBefore(start)) status = "접수 예정";
-            else if (start != null && end != null && "FIXED".equals(row.getString("period_type"))) status = "공고상 접수 기간 내";
+            RecruitmentStatus status = RecruitmentStatus.UNKNOWN;
+            if (end != null && today.isAfter(end)) status = RecruitmentStatus.CLOSED;
+            else if (start != null && today.isBefore(start)) status = RecruitmentStatus.UPCOMING;
+            else if (start != null && end != null && "FIXED".equals(row.getString("period_type"))) status = RecruitmentStatus.OPEN;
             String result = row.getString("period_check_result");
-            if (result != null && !"MATCHED".equals(result)) status = "접수 상태 확인 필요";
+            if (result != null && !"MATCHED".equals(result)) status = RecruitmentStatus.UNKNOWN;
             return new Notice(row.getString("category"), row.getString("title"), row.getString("agency"), row.getString("official_url"),
-                    start, end, status, row.getObject("last_verified_at", OffsetDateTime.class),
+                    start, end, status.label, row.getObject("last_verified_at", OffsetDateTime.class),
                     row.getObject("period_checked_at", OffsetDateTime.class), result,
-                    row.getObject("period_attempted_at", OffsetDateTime.class), row.getObject("id", UUID.class));
+                    row.getObject("period_attempted_at", OffsetDateTime.class), row.getObject("id", UUID.class), status);
         }, outsideAnsan);
     }
 }
