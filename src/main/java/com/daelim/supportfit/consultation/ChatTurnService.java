@@ -44,16 +44,20 @@ class ChatTurnService {
         return send(id, token, content, respondingTo, null);
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = ProcessingTimeout.class)
     public Turn send(UUID id, String token, String content, UUID respondingTo, UUID key) {
         var session = sessions.requireOwnedSession(id, token);
         entities.refresh(session, LockModeType.PESSIMISTIC_WRITE);
-        if (key != null) {
-            var previous = replay(id, key, content, respondingTo);
-            if (previous != null) return previous;
-        }
+        var previous = key == null ? null : replay(id, key, content, respondingTo);
+        if (previous != null && previous.reply() != null) return previous;
         sendLimit.reserve(id, Instant.now());
         var history = messages.findBySessionOrderByCreatedAtAscIdAsc(session);
+        if (previous != null) {
+            var latest = history.remove(history.size() - 1);
+            if (!latest.getId().equals(previous.user().getId())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "대화가 변경되었습니다.");
+            }
+        }
         boolean housingAnswered = Boolean.TRUE.equals(jdbc.queryForObject(
                 "select exists(select 1 from profile_fact where session_id=? and field_key='housingType')",Boolean.class,id));
         HousingAnswer housing = null;
@@ -66,11 +70,23 @@ class ChatTurnService {
         }
         var time = Instant.now().truncatedTo(ChronoUnit.MICROS);
         if (!history.isEmpty()) {
-            var previous = history.get(history.size() - 1).getCreatedAt();
-            if (!time.isAfter(previous)) time = previous.plus(1, ChronoUnit.MICROS);
+            var lastTime = history.get(history.size() - 1).getCreatedAt();
+            if (!time.isAfter(lastTime)) time = lastTime.plus(1, ChronoUnit.MICROS);
         }
-        var user = ConsultationMessage.userInput(session, content, time);
-        var reply = ConsultationMessage.reply(session, assistant.next(history, content, !interests.read(id).isEmpty(), housingAnswered), time.plus(1, ChronoUnit.MICROS));
+        var user = previous == null ? ConsultationMessage.userInput(session, content, time) : previous.user();
+        String answer;
+        try {
+            answer = assistant.next(history, user.getContent(), !interests.read(id).isEmpty(), housingAnswered);
+        } catch (ProcessingTimeout timeout) {
+            if (key != null && previous == null) {
+                user.markFailed();
+                messages.saveAndFlush(user);
+                jdbc.update("insert into chat_turn_request(session_id,request_key,responding_to,user_id) values(?,?,?,?)",
+                        id, key, respondingTo, user.getId());
+            }
+            throw timeout;
+        }
+        var reply = ConsultationMessage.reply(session, answer, time.plus(1, ChronoUnit.MICROS));
         user.markProcessed();
         var savedUser = messages.saveAndFlush(user);
         ageProfile.propose(session, savedUser);
@@ -84,7 +100,11 @@ class ChatTurnService {
             session.advanceProfileVersion();
         }
         var turn = new Turn(savedUser, messages.save(reply));
-        if (key != null) {
+        if (previous != null) {
+            messages.flush();
+            jdbc.update("update chat_turn_request set reply_id=? where session_id=? and request_key=?",
+                    turn.reply().getId(), id, key);
+        } else if (key != null) {
             messages.flush();
             jdbc.update("insert into chat_turn_request(session_id,request_key,responding_to,user_id,reply_id) values(?,?,?,?,?)",
                     id, key, respondingTo, savedUser.getId(), turn.reply().getId());
@@ -101,7 +121,8 @@ class ChatTurnService {
                             !java.util.Objects.equals(respondingTo, rs.getObject("responding_to", UUID.class))) {
                         throw new ResponseStatusException(HttpStatus.CONFLICT, "IDEMPOTENCY_CONFLICT");
                     }
-                    return new Turn(user, messages.findById(rs.getObject("reply_id", UUID.class)).orElseThrow());
+                    var replyId = rs.getObject("reply_id", UUID.class);
+                    return new Turn(user, replyId == null ? null : messages.findById(replyId).orElseThrow());
                 }, id, key);
     }
 

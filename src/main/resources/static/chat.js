@@ -410,6 +410,7 @@ function reset() {
 async function request(path, options = {}) {
     const response = await fetch(path, {cache:"no-store", ...options});
     if (!response.ok) {
+        if (response.status === 504) throw new Error("응답 시간이 초과됐어요. 같은 메시지를 다시 보내주세요.");
         if (response.status === 429) {
             const seconds = Number(response.headers.get("Retry-After"));
             throw new Error(seconds > 0 ? seconds + "초 후 메시지를 다시 보내주세요." : "잠시 후 다시 보내주세요.");

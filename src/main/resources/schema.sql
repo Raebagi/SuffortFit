@@ -178,7 +178,7 @@ CREATE TABLE chat_turn_request (
     request_key uuid NOT NULL,
     responding_to uuid,
     user_id uuid NOT NULL REFERENCES message(id) ON DELETE CASCADE,
-    reply_id uuid NOT NULL REFERENCES message(id) ON DELETE CASCADE,
+    reply_id uuid REFERENCES message(id) ON DELETE CASCADE,
     PRIMARY KEY (session_id, request_key)
 );
 
