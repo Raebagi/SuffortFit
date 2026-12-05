@@ -471,6 +471,7 @@ function showChat(active) {
     byId("consent").hidden = active;
 }
 function reset() {
+    byId("retry-restore").hidden = true;
     byId("show-matches").hidden = true;
     byId("region-confirm").hidden = true;
     byId("interest-edit").reset();
@@ -634,14 +635,29 @@ byId("erase").onclick = async () => {
 };
 async function restore() {
     if (!id) return;
+    const sessionId = id;
+    const retry = byId("retry-restore");
+    retry.hidden = true;
     byId("consent").hidden = true;
     try {
-        const history = await (await request("/chat/" + id + "/messages")).json();
+        const history = await (await request("/chat/" + sessionId + "/messages")).json();
+        if (id !== sessionId) return;
+        byId("entries").replaceChildren();
+        lastDate = "";
         history.forEach(append);
         showChat(true);
         await refreshProfile();
-    } catch (error) { report(error); }
+        byId("notice").textContent = "";
+    } catch (error) {
+        if (id === sessionId) {
+            byId("notice").textContent = "상담 기록을 불러오지 못했어요. 연결을 확인하고 다시 시도해주세요.";
+            retry.hidden = false;
+        } else {
+            report(error);
+        }
+    }
 }
+byId("retry-restore").onclick = restore;
 restore();
 
 let historyRequest = 0;
