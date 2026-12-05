@@ -9,6 +9,21 @@ import static org.assertj.core.api.Assertions.*;
 @SpringBootTest(properties = "supportfit.privacy-version=test")
 class ChatAgeProfileTests {
     @Test
+    void directlyProvidedAgeCanBeSkippedAndEnteredAgain() {
+        var session = sessions.create(true, "test");
+        var id = session.sessionId();
+        var token = session.sessionToken();
+        var date = java.time.LocalDate.of(2026, 12, 1);
+        var first = profile.review(id, token, new ChatAgeProfile.Review(1, 24, ChatAgeProfile.Basis.INTERNATIONAL, date));
+        assertThat(first).isEqualTo(new ChatAgeProfile.View(2, 24, "CONFIRMED", ChatAgeProfile.Basis.INTERNATIONAL, date));
+        var skipped = profile.review(id, token, new ChatAgeProfile.Review(2, null, null, null));
+        assertThat(skipped.state()).isEqualTo("SKIPPED");
+        assertThat(skipped.ageAsOf()).isNull();
+        assertThat(profile.review(id, token, new ChatAgeProfile.Review(3, 25, ChatAgeProfile.Basis.INTERNATIONAL, date)).years()).isEqualTo(25);
+        sessions.delete(id, token);
+    }
+
+    @Test
     void confirmsAgeWithExplicitDateAndClearsDateWhenBasisIsUnknown() {
         var session = sessions.create(true, "test");
         var id = session.sessionId();
