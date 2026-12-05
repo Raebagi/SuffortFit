@@ -1,4 +1,7 @@
 spring:
+  sql:
+    init:
+      encoding: UTF-8
   jackson:
     deserialization:
       fail-on-unknown-properties: true

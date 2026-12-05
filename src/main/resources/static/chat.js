@@ -18,6 +18,12 @@ byId("official-panel").ontoggle = async () => {
             const source = document.createElement("small");
             source.textContent = notice.agency + " · 원문 확인 " + new Date(notice.verifiedAt).toLocaleString("ko-KR", {timeZone:"Asia/Seoul"}) + " (한국시간)";
             article.append(link, period, source);
+            if (notice.periodCheckedAt) {
+                const check = document.createElement("p");
+                check.textContent = "신청 기간 자동 확인 " + new Date(notice.periodCheckedAt)
+                    .toLocaleString("ko-KR", {timeZone:"Asia/Seoul"}) + " (한국시간)";
+                article.append(check);
+            }
             return article;
         }));
         if (!notices.length) panel.textContent = "확인한 공식 공고가 없습니다.";
