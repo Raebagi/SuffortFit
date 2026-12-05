@@ -1,0 +1,48 @@
+package com.daelim.supportfit.program;
+
+import jakarta.validation.constraints.*;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+class ReviewedPublication {
+    enum Category { HOUSING, EMPLOYMENT, EDUCATION, LIVING, STARTUP }
+    record Review(@NotNull UUID source, @NotBlank @Size(max=64) String externalId, @Min(1) int revision,
+                  @NotBlank @Size(max=120) String agency, @NotNull Category category, @NotNull Boolean ansanOnly,
+                  @NotBlank @Size(max=2000) String eligibility, @NotBlank @Size(max=2000) String instructions) {}
+    private record SourceNotice(String title, String url) {}
+    private final JdbcTemplate jdbc;
+    ReviewedPublication(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+
+    @Transactional
+    public UUID publish(Review review) {
+        var notice = jdbc.query("""
+                select c.title,c.official_url from notice_discovery_candidate c
+                join data_source s on s.id=c.source_id where c.source_id=? and c.external_id=?
+                and c.revision=? and c.review_state='SELECTED' and s.enabled for update
+                """, (r,n) -> new SourceNotice(r.getString(1),r.getString(2)),
+                review.source(),review.externalId(),review.revision()).stream().findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT));
+        UUID program = UUID.randomUUID();
+        UUID version = UUID.randomUUID();
+        jdbc.update("insert into program(id,source_id,external_id) values(?,?,?)", program, review.source(), review.externalId());
+        String eligibility = "지원 조건 · " + review.eligibility().strip();
+        String instructions = "신청 방법 · " + review.instructions().strip();
+        String text = eligibility + "\n" + instructions;
+        jdbc.update("""
+                insert into program_version(id,program_id,version_number,content_hash,title,agency,category,raw_text,
+                    official_url,period_type,timezone,verification_status,requirements_complete,last_verified_at)
+                values(?,?,1,rawtohex(hash('SHA-256',stringtoutf8(?))),?,?,?,?,?,'UNKNOWN','Asia/Seoul','REVIEWED',false,current_timestamp)
+                """, version,program,text,notice.title(),review.agency().strip(),review.category().name(),text,notice.url());
+        jdbc.update("insert into evidence_chunk(id,program_version_id,ordinal,text) values(?,?,1,?),(?,?,2,?)",
+                UUID.randomUUID(),version,eligibility,UUID.randomUUID(),version,instructions);
+        if (review.ansanOnly()) jdbc.update("insert into program_region(program_version_id,region_code) values(?,'ANSAN')",version);
+        jdbc.update("update program set current_version_id=? where id=?",version,program);
+        jdbc.update("delete from notice_discovery_candidate where source_id=? and external_id=?",review.source(),review.externalId());
+        return version;
+    }
+}

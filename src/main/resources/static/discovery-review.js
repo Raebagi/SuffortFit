@@ -6,8 +6,8 @@ const statusText = document.querySelector("#status");
 const names = {PENDING:"미검토", SELECTED:"상세 검토 대상", EXCLUDED:"제외"};
 let generation = 0;
 
-async function request(options = {}) {
-    const response = await fetch("/internal/discovery-candidates?state=" + state.value, {
+async function request(options = {}, suffix = "") {
+    const response = await fetch("/internal/discovery-candidates" + suffix + "?state=" + state.value, {
         ...options, cache:"no-store", headers:{"X-Review-Key":key.value, "Content-Type":"application/json"}
     });
     if (!response.ok) throw new Error(({403:"검토 키를 확인하세요.",404:"검토 기능을 활성화하세요.",
@@ -38,6 +38,7 @@ function render(candidate) {
         };
         item.append(button);
     }
+    if (state.value === "SELECTED") item.append(publicationForm(candidate));
     return item;
 }
 
@@ -55,3 +56,47 @@ async function load() {
 form.onsubmit = event => { event.preventDefault(); load(); };
 state.onchange = () => { if (key.value) load(); };
 key.oninput = () => { generation++; results.replaceChildren(); statusText.textContent = ""; };
+
+function publicationForm(candidate) {
+    const details = document.createElement("details");
+    const heading = document.createElement("summary");
+    heading.textContent = "원문 검토 후 게시";
+    const editor = document.createElement("form");
+    function field(name, title, input) {
+        const label = document.createElement("label");
+        label.textContent = title + " ";
+        input.name = name;
+        input.required = true;
+        label.append(input);
+        editor.append(label);
+        return input;
+    }
+    function select(name, title, options) {
+        const input = field(name, title, document.createElement("select"));
+        input.add(new Option("선택", ""));
+        for (const [value, label] of options) input.add(new Option(label, value));
+    }
+    field("agency","담당 기관",document.createElement("input")).maxLength = 120;
+    select("category","지원 분야",Object.entries({HOUSING:"주거",EMPLOYMENT:"취업",EDUCATION:"교육",LIVING:"생활",STARTUP:"창업"}));
+    select("region","거주 지역 조건",[["ANSAN","안산시 한정"],["OTHER","안산시 한정 조건 없음"]]);
+    field("eligibility","원문에서 확인한 지원 조건",document.createElement("textarea")).maxLength = 2000;
+    field("instructions","원문에서 확인한 신청 방법",document.createElement("textarea")).maxLength = 2000;
+    const submit = document.createElement("button");
+    submit.textContent = "공식 공고 목록에 게시";
+    editor.append(submit);
+    editor.onsubmit = async event => {
+        event.preventDefault();
+        const values = Object.fromEntries(new FormData(editor));
+        const {region, ...fields} = values;
+        submit.disabled = true;
+        try {
+            await request({method:"POST", body:JSON.stringify({...fields, ansanOnly:region === "ANSAN",
+                source:candidate.source, externalId:candidate.externalId, revision:candidate.revision})}, "/publish");
+            await load();
+            statusText.textContent += " · 게시 완료";
+        } catch (error) { statusText.textContent = error.message; }
+        finally { submit.disabled = false; }
+    };
+    details.append(heading, editor);
+    return details;
+}
