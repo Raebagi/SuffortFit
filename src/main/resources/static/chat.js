@@ -727,7 +727,7 @@ async function loadReviewHistory() {
     const sequence = ++historyRequest;
     if (!sessionId || !byId("review-history").open) return;
     try {
-        const response = await fetch("/chat/" + sessionId + "/official-rent-review/snapshots", {cache:"no-store"});
+        const response = await fetch("/chat/" + sessionId + "/official-review-history", {cache:"no-store"});
         if (!response.ok) throw new Error();
         const records = await response.json();
         if (sequence !== historyRequest || sessionId !== id) return;
@@ -774,7 +774,12 @@ function interviewQuestions(sessionId, review) {
                 const entries = await response.json();
                 if (id === sessionId) entries.forEach(append);
             } catch (error) { report(error); }
-            finally { if (id === sessionId) await loadNotices(); }
+            finally {
+                if (id === sessionId) {
+                    await loadNotices();
+                    if (byId("review-history").open) await loadReviewHistory();
+                }
+            }
         };
         label.append(select);
         section.append(label);

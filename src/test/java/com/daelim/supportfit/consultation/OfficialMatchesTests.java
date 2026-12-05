@@ -22,6 +22,7 @@ class OfficialMatchesTests {
     @Autowired JdbcTemplate jdbc;
 
     @Autowired InterviewGuidance interviews;
+    @Autowired OfficialReviewHistory history;
 
     @Test void interviewAnswersCanBeCorrectedAndStaleRequestsAreRejected() {
         var session = sessions.create(true, "test-v1");
@@ -29,17 +30,27 @@ class OfficialMatchesTests {
         var token = session.sessionToken();
         var field = InterviewGuidance.Field.REGISTERED;
         interviews.answer(id, token, field, InterviewGuidance.Answer.NO, 0);
+        var first = history.history(id, token).getBody().get(0);
+        assertThat(first.status()).isEqualTo("조건 불일치");
+        assertThat(first.stale()).isFalse();
         var age = profiles.get(id, token);
         assertThat(interviews.read(id, age).status()).isEqualTo("조건 불일치");
         assertThat(interviews.read(id, age).steps()).hasSize(1);
         assertThatThrownBy(() -> interviews.answer(id, token, field, InterviewGuidance.Answer.YES, 0))
                 .isInstanceOf(ResponseStatusException.class);
         interviews.answer(id, token, field, InterviewGuidance.Answer.YES, 1);
+        var previous = history.history(id, token).getBody().get(0);
+        assertThat(previous.stale()).isTrue();
+        assertThat(previous.reasons()).isEqualTo(first.reasons());
         interviews.answer(id, token, InterviewGuidance.Field.AGE, InterviewGuidance.Answer.YES, 2);
         interviews.answer(id, token, InterviewGuidance.Field.INTERVIEW, InterviewGuidance.Answer.YES, 3);
         interviews.answer(id, token, InterviewGuidance.Field.REMAINING, InterviewGuidance.Answer.UNKNOWN, 4);
         assertThat(interviews.read(id, age).status()).isEqualTo("추가 확인 필요");
         interviews.answer(id, token, InterviewGuidance.Field.REMAINING, InterviewGuidance.Answer.YES, 5);
+        assertThat(history.history(id, token).getBody()).hasSize(3).first().satisfies(latest -> {
+            assertThat(latest.revision()).isEqualTo(6);
+            assertThat(latest.stale()).isFalse();
+        });
         assertThat(interviews.read(id, age).status()).isEqualTo("조건 충족 가능");
     }
 
