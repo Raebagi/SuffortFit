@@ -81,6 +81,13 @@ function publicationForm(candidate) {
     select("region","거주 지역 조건",[["ANSAN","안산시 한정"],["OTHER","안산시 한정 조건 없음"]]);
     field("eligibility","원문에서 확인한 지원 조건",document.createElement("textarea")).maxLength = 2000;
     field("instructions","원문에서 확인한 신청 방법",document.createElement("textarea")).maxLength = 2000;
+    const steps = field("steps","원문에서 확인한 신청 단계 (선택, 순서대로 한 줄에 하나씩)",document.createElement("textarea"));
+    steps.required = false;
+    steps.oninput = () => {
+        const lines = steps.value.split("\n").map(line => line.trim()).filter(Boolean);
+        steps.setCustomValidity(lines.length > 30 || lines.some(line => line.length > 200)
+            ? "신청 단계는 최대 30개, 각 줄은 200자까지 입력하세요." : "");
+    };
     const housing = document.createElement("fieldset");
     const legend = document.createElement("legend");
     legend.textContent = "원문에 명시된 거주 형태 조건 (해당 유형 모두 선택, 제한이 없거나 불분명하면 비워두세요)";
@@ -140,6 +147,7 @@ function publicationForm(candidate) {
         const {region, documents:documentText, ...fields} = values;
         fields.allowedHousing = Array.from(housing.querySelectorAll("input:checked"), input => input.value);
         fields.documents = documentText.split("\n").map(line => line.trim()).filter(Boolean);
+        fields.steps = steps.value.split("\n").map(line => line.trim()).filter(Boolean);
         submit.disabled = true;
         try {
             await request({method:"POST", body:JSON.stringify({...fields, ansanOnly:region === "ANSAN",
