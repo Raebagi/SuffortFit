@@ -350,13 +350,17 @@ function toggleAgeDate() {
 byId("age-basis").onchange = toggleAgeDate;
 function renderAge(view) {
     ageVersion = view.profileVersion;
-    byId("age-review").hidden = !view.state || view.state === "SKIPPED";
+    byId("age-review").hidden = view.state !== "PROPOSED";
     byId("age-years").value = view.years ?? "";
     byId("age-basis").value = view.ageBasis ?? "";
     toggleAgeDate();
     byId("age-date").value = view.ageAsOf ?? "";
-    byId("age-label").textContent = view.state === "CONFIRMED" ? "확인한 나이" : "대화에서 읽은 나이가 맞나요?";
+    byId("age-label").textContent = view.state === "PROPOSED" ? "대화에서 읽은 나이가 맞나요?" : "나이";
 }
+byId("edit-age").onclick = () => {
+    byId("age-review").hidden = false;
+    byId("age-years").focus();
+};
 const housingNames = {MONTHLY_RENT:"월세", JEONSE:"전세", OWNED:"자가", OTHER:"그 외 거주 형태"};
 const missingText = {UNKNOWN:"잘 모르겠어요", SKIPPED:"건너뜀"};
 for (const [value, label] of Object.entries({...housingNames, ...missingText})) {

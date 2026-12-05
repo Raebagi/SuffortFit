@@ -110,7 +110,12 @@ class ChatAgeProfile {
                     confirmed_at=case when ?='CONFIRMED' then current_timestamp else null end,updated_at=current_timestamp
                 where session_id=? and field_key='ageYears'
                 """, change.years() == null ? null : change.years().toString(), state, state, id);
-        if (changed == 0) throw new ResponseStatusException(HttpStatus.CONFLICT);
+        if (changed == 0) {
+            jdbc.update("""
+                    insert into profile_fact(id,session_id,field_key,value_json,state,confirmed_at)
+                    values(?,?,'ageYears',? format json,?,case when ?='CONFIRMED' then current_timestamp else null end)
+                    """, UUID.randomUUID(), id, change.years() == null ? null : change.years().toString(), state, state);
+        }
         jdbc.update("delete from profile_fact where session_id=? and field_key in ('ageBasis','ageAsOf')", id);
         if (change.ageBasis() == Basis.INTERNATIONAL) {
             saveDetail(id, "ageBasis", "INTERNATIONAL");
