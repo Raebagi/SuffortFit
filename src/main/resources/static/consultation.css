@@ -47,6 +47,11 @@ h1 { font-size: 18px; margin: 0; }
 .outgoing { justify-content: flex-end; align-items: flex-end; }
 .outgoing .bubble { background: #dbefb6; border-color: #d1e4b4; border-radius: 16px 3px 16px 16px; max-width: 78%; }
 .day { font-size: 12px; text-align: center; color: #53685d; margin: 14px auto; }
+#starter-prompts { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+#starter-prompts p { flex-basis: 100%; margin: 0; font-size: 13px; color: #53685d; }
+#starter-prompts button { background: white; border: 1px solid #bbcebe; color: var(--green); font-size: 14px; text-align: left; }
+#entries:not(:empty) + #starter-prompts,
+.conversation:has(#message:not(:placeholder-shown)) #starter-prompts { display: none; }
 time { font-size: 11px; }
 footer { padding: 14px 5%; overflow: auto; max-height: 55%; }
 button { font: inherit; font-weight: 650; border: 0; background: var(--green); color: white; border-radius: 10px; padding: 9px 14px; cursor: pointer; }
