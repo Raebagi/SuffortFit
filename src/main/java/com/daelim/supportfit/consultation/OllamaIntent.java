@@ -20,7 +20,8 @@ class OllamaIntent {
     private final String model;
     private final URI endpoint;
     private final ObjectMapper json;
-    private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
+    private final HttpClient client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
+            .connectTimeout(Duration.ofSeconds(2)).build();
 
     @Autowired
     OllamaIntent(ObjectMapper json, @Value("${supportfit.ai.local-model:}") String model) {
@@ -41,9 +42,9 @@ class OllamaIntent {
                 "한국어 지원 상담의 주제를 분류하세요. 주거비·임대차는 HOUSING, 구직·면접은 EMPLOYMENT, 그 외는 OTHER입니다."),
                 Map.of("role","user","content",input));
         try {
-            var request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(5)).header("Content-Type","application/json")
+            var request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(20)).header("Content-Type","application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(Map.of("model",model,
-                            "messages",messages,"stream",false,"format",schema,"options",Map.of("temperature",0))))).build();
+                            "messages",messages,"stream",false,"format",schema,"options",Map.of("temperature",0,"num_predict",32))))).build();
             var response = client.send(request,HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() != 200) return Topic.OTHER;
             var envelope = json.readTree(response.body());

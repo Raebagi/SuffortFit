@@ -84,4 +84,13 @@ Invoke-RestMethod -Method Post -Uri 'http://localhost:8080/api/v1/sessions' -Con
 
 ### 선택적 로컬 AI 상담
 
-서버 컴퓨터의 Ollama에 설치된 로컬 모델명을 환경 변수 `SUPPORTFIT_LOCAL_MODEL`에 지정하면, 규칙으로 다음 질문을 결정하지 못한 경우 최근 사용자 메시지 한 건을 루프백 주소의 Ollama에 보내 주거·취업 주제를 분류한다. 모델은 질문 선택에만 관여하며 프로필 확정과 공고 판정은 기존 확인 절차를 따른다. 미설정, 응답 형식 오류 또는 5초 초과 시 규칙 기반 상담을 계속한다. 실제 개인정보 처리에는 로컬 실행 모델을 사용한다.
+서버 컴퓨터의 Ollama에 설치된 로컬 모델명을 환경 변수 `SUPPORTFIT_LOCAL_MODEL`에 지정하면, 규칙으로 다음 질문을 결정하지 못한 경우 최근 사용자 메시지 한 건을 루프백 주소의 Ollama에 보내 주거·취업 주제를 분류한다. 모델은 질문 선택에만 관여하며 프로필 확정과 공고 판정은 기존 확인 절차를 따른다. 모델 미설정 또는 응답 형식 오류 시 규칙 기반 상담을 계속한다. 모델 요청이 20초를 초과하면 같은 메시지를 다시 보내 처리를 재개할 수 있다. 실제 개인정보 처리에는 로컬 실행 모델을 사용한다.
+
+실제 모델로 상담 질문 선택을 확인하려면 Ollama를 실행하고 다운로드한 모델명을 테스트 환경 변수에 지정한다. 아래 PowerShell 예시는 주거비와 면접 비용에 관한 합성 입력 두 건을 사용한다.
+
+```powershell
+ollama pull qwen2.5:1.5b
+Invoke-RestMethod -Method Post http://127.0.0.1:11434/api/generate -ContentType application/json -Body '{"model":"qwen2.5:1.5b","stream":false}'
+$env:SUPPORTFIT_TEST_LOCAL_MODEL = 'qwen2.5:1.5b'
+.\gradlew.bat test --tests '*LocalModelAcceptanceTests' --rerun-tasks
+```
