@@ -63,6 +63,7 @@ async function showDocumentProgress(content, sessionId, versionId) {
     const path = "/chat/" + sessionId + "/versions/" + versionId + "/documents";
     const panel = document.createElement("div");
     panel.className = "check-items";
+    panel.dataset.documentVersion = versionId;
     const status = document.createElement("p");
     status.setAttribute("role", "status");
     content.append(status, panel);
@@ -71,6 +72,7 @@ async function showDocumentProgress(content, sessionId, versionId) {
         if (!response.ok) throw new Error();
         render(await response.json());
     }
+    panel.addEventListener("documents-saved", event => render(event.detail));
     function render(items) {
         status.textContent = items.filter(item => item.prepared).length + " / " + items.length + "개 서류 준비 완료";
         panel.replaceChildren(...items.map(item => {
@@ -84,8 +86,14 @@ async function showDocumentProgress(content, sessionId, versionId) {
                     const options = jsonPost({prepared:box.checked, revision:item.revision});
                     const response = await fetch(path + "/" + item.id, {...options, method:"PUT"});
                     if (!response.ok) throw new Error();
-                    render(await response.json());
-                    if (id === sessionId && byId("prepared-panel").open) await loadPreparedNotices();
+                    const saved = await response.json();
+                    if (id !== sessionId) return;
+                    for (const view of document.querySelectorAll("[data-document-version]")) {
+                        if (view.dataset.documentVersion === versionId) {
+                            view.dispatchEvent(new CustomEvent("documents-saved", {detail:saved}));
+                        }
+                    }
+                    if (byId("prepared-panel").open) await loadPreparedNotices();
                 } catch {
                     try {
                         await load();
@@ -659,19 +667,30 @@ async function loadPreparedNotices() {
         const response = await request("/chat/" + sessionId + "/prepared-notices");
         const notices = await response.json();
         if (sequence !== preparedRequest || id !== sessionId) return;
-        list.replaceChildren(...notices.map(notice => {
+        const existing = new Map([...list.children].map(article => [article.dataset.version, article]));
+        const rows = notices.map(notice => {
+            const progressText = notice.prepared + " / " + notice.total + "개 서류 준비 완료"
+                    + (notice.current ? "" : " · 이전 버전");
+            const previous = existing.get(notice.versionId);
+            if (previous) {
+                previous.querySelector("p").textContent = progressText;
+                return previous;
+            }
             const article = document.createElement("article");
+            article.dataset.version = notice.versionId;
             const link = document.createElement("a");
             link.href = notice.officialUrl;
             link.target = "_blank";
             link.rel = "noopener noreferrer";
             link.textContent = notice.title + " · 원문 보기";
             const progress = document.createElement("p");
-            progress.textContent = notice.prepared + " / " + notice.total + "개 서류 준비 완료"
-                    + (notice.current ? "" : " · 이전 버전");
-            article.append(link, progress, noticeDetails(notice.versionId));
+            progress.textContent = progressText;
+            article.append(link, progress, noticeDetails(notice.versionId, sessionId));
             return article;
-        }));
+        });
+        if (rows.some((row, index) => list.children[index] !== row) || list.children.length !== rows.length) {
+            list.replaceChildren(...rows);
+        }
         if (!notices.length) list.textContent = "공고 상세에서 준비한 서류를 체크하면 여기에 표시됩니다.";
     } catch {
         if (sequence === preparedRequest && id === sessionId) list.textContent = "목록을 불러오지 못했습니다. 접었다가 다시 열어주세요.";
