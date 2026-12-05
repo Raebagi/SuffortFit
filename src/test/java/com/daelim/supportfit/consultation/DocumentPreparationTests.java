@@ -17,6 +17,33 @@ class DocumentPreparationTests {
     @Autowired JdbcTemplate jdbc;
     @Autowired ApplicationTracking applications;
 
+    @Test void stepOnlyProgressIsVersionedAndOwnedByTheSession() {
+        UUID version = RentAnswerRepository.NOTICE_VERSION;
+        UUID step = UUID.randomUUID();
+        var evidence = jdbc.queryForObject("select id from evidence_chunk where program_version_id=? and ordinal=1", UUID.class, version);
+        jdbc.update("insert into program_step(id,program_version_id,ordinal,title,evidence_chunk_id) values(?,?,1,?,?)",
+                step, version, "창구 방문", evidence);
+        var owner = sessions.create(true, "test-v1");
+        var other = sessions.create(true, "test-v1");
+        var id = owner.sessionId();
+        var token = owner.sessionToken();
+        var kind = DocumentPreparation.Kind.STEP;
+        preparation.update(id, token, version, step, true, 0, kind);
+        assertThat(preparation.steps(id, token, version)).containsExactly(new DocumentPreparation.Item(step,"창구 방문",true,1));
+        assertThat(preparation.overview(id, token)).singleElement().satisfies(row -> {
+            assertThat(row.totalSteps()).isEqualTo(1);
+            assertThat(row.completedSteps()).isEqualTo(1);
+            assertThat(row.submittedByUser()).isFalse();
+        });
+        assertThat(preparation.overview(other.sessionId(), other.sessionToken())).isEmpty();
+        assertThatThrownBy(() -> preparation.update(id, token, version, step, false, 0, kind)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> preparation.update(id, token, UUID.randomUUID(), step, false, 1, kind)).isInstanceOf(ResponseStatusException.class);
+        preparation.update(id, token, version, step, false, 1, kind);
+        assertThat(preparation.overview(id, token)).isEmpty();
+        sessions.delete(id, token);
+        assertThat(jdbc.queryForObject("select count(*) from step_preparation where session_id=?", Integer.class, id)).isZero();
+    }
+
     @Test void selfReportedSubmissionSurvivesWithoutDocumentsAndCanBeWithdrawn() {
         var version = RentAnswerRepository.NOTICE_VERSION;
         var owner = sessions.create(true, "test-v1");

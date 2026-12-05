@@ -28,6 +28,18 @@ class DocumentPreparationController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(preparation.read(session, token, version));
     }
 
+    @GetMapping("/versions/{version}/steps")
+    ResponseEntity<List<DocumentPreparation.Item>> steps(@PathVariable UUID session, @PathVariable UUID version,
+            @CookieValue(value="supportfit_chat", defaultValue="") String token) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(preparation.steps(session, token, version));
+    }
+
+    @PutMapping(value="/versions/{version}/steps/{step}", consumes="application/json")
+    List<DocumentPreparation.Item> updateStep(@PathVariable UUID session, @PathVariable UUID version, @PathVariable UUID step,
+            @CookieValue(value="supportfit_chat", defaultValue="") String token, @Valid @RequestBody Change change) {
+        return preparation.update(session, token, version, step, change.prepared(), change.revision(), DocumentPreparation.Kind.STEP);
+    }
+
     @PutMapping(value="/versions/{version}/documents/{document}", consumes="application/json")
     List<DocumentPreparation.Item> update(@PathVariable UUID session, @PathVariable UUID version, @PathVariable UUID document,
             @CookieValue(value="supportfit_chat", defaultValue="") String token, @Valid @RequestBody Change change) {

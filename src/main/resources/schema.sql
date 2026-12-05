@@ -253,6 +253,14 @@ CREATE TABLE document_preparation (
     PRIMARY KEY(session_id, document_id)
 );
 
+CREATE TABLE step_preparation (
+    session_id uuid NOT NULL REFERENCES consultation_session(id) ON DELETE CASCADE,
+    step_id uuid NOT NULL REFERENCES program_step(id) ON DELETE CASCADE,
+    prepared boolean NOT NULL,
+    revision integer NOT NULL CHECK (revision > 0),
+    PRIMARY KEY(session_id, step_id)
+);
+
 CREATE TABLE chat_send_window (
     session_id uuid PRIMARY KEY REFERENCES consultation_session(id) ON DELETE CASCADE,
     started_at timestamp with time zone NOT NULL,
