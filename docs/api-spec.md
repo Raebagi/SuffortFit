@@ -288,3 +288,7 @@ q(1~100자)·parentCode는 선택. 응답 `{items:[{code,name,parentCode}],nextC
 각 항목에는 `versionId`, `title`, `officialUrl`, 준비한 서류 수 `prepared`, 전체 서류 수 `total`, 현재 공고 버전 여부 `current`가 있다. 이전 버전에서 표시한 서류는 해당 버전의 집계에 남는다.
 
 공개 공고 목록과 상세 조회는 요청 한도를 공유한다. 한도에 도달하면 HTTP 429와 오류 코드 `RATE_LIMITED`를 반환한다. `Retry-After` 헤더 값은 다시 요청할 수 있을 때까지의 초 단위 대기 시간이다.
+
+### 로컬 상담의 제출 기록
+
+`GET /chat/{session}/versions/{version}/submission`은 상담 소유자의 제출 기록을 반환한다. 초기값은 `{"status":"PREPARING","revision":0}`이다. 같은 경로의 PUT에 `status`와 현재 `revision`을 보내면 사용자가 제출했다고 기록하거나 준비 상태로 되돌릴 수 있다. 제출 상태는 `SUBMITTED_BY_USER`이며 기관의 접수·심사 결과는 별도로 확인한다. 오래된 revision은 409를 반환한다. 제출을 기록한 공고는 체크한 서류가 없어도 준비 목록에 나타나며 목록의 `submittedByUser`가 true가 된다.

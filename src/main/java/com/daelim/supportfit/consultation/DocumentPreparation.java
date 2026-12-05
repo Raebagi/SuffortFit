@@ -28,23 +28,26 @@ class DocumentPreparation {
         return items(session, version);
     }
 
-    record Summary(UUID versionId, String title, String officialUrl, long prepared, long total, boolean current) {}
+    record Summary(UUID versionId, String title, String officialUrl, long prepared, long total, boolean current,
+                   boolean submittedByUser) {}
 
     @Transactional(readOnly=true)
     public List<Summary> overview(UUID session, String token) {
         sessions.requireOwnedSession(session, token);
         return jdbc.query("""
-                select v.id,v.title,v.official_url,count(case when c.prepared then 1 end),count(*),
-                       case when p.current_version_id=v.id then true else false end
-                from program_document d join program_version v on v.id=d.program_version_id
+                select v.id,v.title,v.official_url,count(case when c.prepared then 1 end),count(d.id),
+                       case when p.current_version_id=v.id then true else false end,
+                       case when a.status='SUBMITTED_BY_USER' then true else false end
+                from program_version v left join program_document d on v.id=d.program_version_id
                 join program p on p.id=v.program_id join data_source s on s.id=p.source_id
                 left join document_preparation c on c.document_id=d.id and c.session_id=?
+                left join application a on a.program_version_id=v.id and a.session_id=?
                 where v.verification_status='REVIEWED' and s.enabled
-                group by v.id,v.title,v.official_url,p.current_version_id
-                having count(case when c.prepared then 1 end)>0
+                group by v.id,v.title,v.official_url,p.current_version_id,a.status
+                having count(case when c.prepared then 1 end)>0 or a.status='SUBMITTED_BY_USER'
                 order by v.title,v.id
                 """, (r,n) -> new Summary(r.getObject(1,UUID.class),r.getString(2),r.getString(3),
-                r.getLong(4),r.getLong(5),r.getBoolean(6)),session);
+                r.getLong(4),r.getLong(5),r.getBoolean(6),r.getBoolean(7)),session,session);
     }
 
     private List<Item> items(UUID session, UUID version) {

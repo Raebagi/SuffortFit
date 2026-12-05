@@ -15,6 +15,33 @@ class DocumentPreparationTests {
     @Autowired DocumentPreparation preparation;
     @Autowired ConsultationSessionService sessions;
     @Autowired JdbcTemplate jdbc;
+    @Autowired ApplicationTracking applications;
+
+    @Test void selfReportedSubmissionSurvivesWithoutDocumentsAndCanBeWithdrawn() {
+        var version = RentAnswerRepository.NOTICE_VERSION;
+        var owner = sessions.create(true, "test-v1");
+        var other = sessions.create(true, "test-v1");
+        var id = owner.sessionId();
+        var token = owner.sessionToken();
+        var submitted = ApplicationRecord.Status.SUBMITTED_BY_USER;
+        var preparing = ApplicationRecord.Status.PREPARING;
+        assertThat(applications.read(id, token, version)).isEqualTo(new ApplicationRecord.View(preparing, 0));
+        var saved = applications.update(id, token, version, 0, submitted);
+        assertThat(applications.update(id, token, version, 1, submitted)).isEqualTo(saved);
+        assertThat(preparation.overview(id, token)).singleElement().satisfies(row -> {
+            assertThat(row.submittedByUser()).isTrue();
+            assertThat(row.total()).isZero();
+        });
+        assertThat(applications.read(other.sessionId(), other.sessionToken(), version).status()).isEqualTo(preparing);
+        assertThatThrownBy(() -> applications.read(id, other.sessionToken(), version))
+                .isInstanceOf(ConsultationSessionService.SessionNotFoundException.class);
+        assertThatThrownBy(() -> applications.update(id, token, version, 0, preparing)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> applications.update(id, token, UUID.randomUUID(), 0, submitted)).isInstanceOf(ResponseStatusException.class);
+        assertThat(applications.update(id, token, version, 1, preparing).revision()).isEqualTo(2);
+        assertThat(preparation.overview(id, token)).isEmpty();
+        sessions.delete(id, token);
+        assertThat(jdbc.queryForObject("select count(*) from application where session_id=?", Integer.class, id)).isZero();
+    }
 
     @Test void restoresOnlyOwnedProgressAndProtectsAgainstStaleChanges() {
         var version = RentAnswerRepository.NOTICE_VERSION;
