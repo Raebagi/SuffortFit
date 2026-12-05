@@ -298,3 +298,5 @@ q(1~100자)·parentCode는 선택. 응답 `{items:[{code,name,parentCode}],nextC
 상담 중 `GET /chat/{session}/versions/{version}/steps`는 검수한 신청 단계를 원문 순서로 반환한다. 각 항목에는 id, name, prepared, revision이 있다. 같은 경로의 `/{step}`에 PUT으로 prepared와 현재 revision을 보내면 해당 상담의 체크를 변경한다. 다른 공고 버전의 단계는 404, 이전 revision은 409를 반환한다. 준비 목록은 단계만 체크한 공고도 포함하며 completedSteps와 totalSteps를 제공한다.
 
 `GET /chat/{session}/official-review-history`는 해당 상담에서 마친 월세·면접복장 공고 판단을 최근 순서로 반환한다. 각 항목의 status와 reasons는 판단 당시 값이며, 답변·프로필·공고가 변경되면 stale이 true가 된다. 월세 전용 조회 경로도 유지한다.
+
+검수 게시 요청의 선택 필드 `ageRange`는 원문에서 확인한 만 나이 최솟값·최댓값(모두 포함)과 기준일을 `{"min":19,"max":34,"asOf":"2026-07-01"}` 형식으로 받는다. 동일 기준일의 확인된 만 나이가 있어야 비교한다. 주거 조건도 있으면 두 조건을 모두 평가하며, 전체 지원 요건이 미확인인 공고는 두 조건을 충족해도 추가 확인이 필요하다.

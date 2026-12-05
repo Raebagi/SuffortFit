@@ -101,6 +101,29 @@ function publicationForm(candidate) {
         housing.append(label);
     }
     editor.append(housing);
+    const ageEnabled = document.createElement("input");
+    ageEnabled.type = "checkbox";
+    const ageLabel = document.createElement("label");
+    ageLabel.append(ageEnabled, " 원문에서 기준일과 만 나이 범위를 확인했습니다");
+    editor.append(ageLabel);
+    const minAge = field("minAge", "최소 만 나이 (포함)", document.createElement("input"));
+    const maxAge = field("maxAge", "최대 만 나이 (포함)", document.createElement("input"));
+    const ageDate = field("ageDate", "공고의 만 나이 기준일", document.createElement("input"));
+    for (const input of [minAge, maxAge]) {
+        input.type = "number";
+        input.min = 0;
+        input.max = 120;
+    }
+    ageDate.type = "date";
+    minAge.oninput = () => { maxAge.min = minAge.value || 0; };
+    function showAgeCriteria() {
+        for (const input of [minAge, maxAge, ageDate]) {
+            input.disabled = !ageEnabled.checked;
+            input.parentElement.hidden = !ageEnabled.checked;
+        }
+    }
+    ageEnabled.onchange = showAgeCriteria;
+    showAgeCriteria();
     const documents = field("documents","원문에서 확인한 준비 서류 (선택, 한 줄에 하나씩 · 해당 조건 포함)",document.createElement("textarea"));
     documents.required = false;
     documents.oninput = () => {
@@ -144,7 +167,8 @@ function publicationForm(candidate) {
     editor.onsubmit = async event => {
         event.preventDefault();
         const values = Object.fromEntries(new FormData(editor));
-        const {region, documents:documentText, ...fields} = values;
+        const {region, documents:documentText, minAge, maxAge, ageDate, ...fields} = values;
+        if (ageEnabled.checked) fields.ageRange = {min:Number(minAge), max:Number(maxAge), asOf:ageDate};
         fields.allowedHousing = Array.from(housing.querySelectorAll("input:checked"), input => input.value);
         fields.documents = documentText.split("\n").map(line => line.trim()).filter(Boolean);
         fields.steps = steps.value.split("\n").map(line => line.trim()).filter(Boolean);
