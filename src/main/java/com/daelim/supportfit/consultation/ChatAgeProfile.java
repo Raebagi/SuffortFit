@@ -58,11 +58,12 @@ class ChatAgeProfile {
                 select state, trim(both '"' from cast(value_json as varchar))
                 from profile_fact where session_id=? and field_key='housingType'
                 """, rs -> rs.next() ? new Housing(rs.getString(1), rs.getString(2)) : null, id);
-        return new Summary(view(session), housing, interests.read(id), regions.read(id));
+        return new Summary(view(session), housing, interests.read(id), regions.read(id), session.getExpiresAt());
     }
 
     record Housing(String state, String value) {}
-    record Summary(View age, Housing housing, java.util.List<InterestProfile.Field> interests, RegionProfile.View region) {
+    record Summary(View age, Housing housing, java.util.List<InterestProfile.Field> interests, RegionProfile.View region,
+                   java.time.Instant expiresAt) {
         public SampleRecommendation getSampleRecommendation() { return SampleRecommendation.evaluate(this); }
 
         public java.util.List<SampleRecommendation> getMatchingSamples() {
