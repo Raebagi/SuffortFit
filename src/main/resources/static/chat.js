@@ -52,12 +52,61 @@ function noticeDetails(versionId, sessionId = null) {
                 link.textContent = "공식 신청처에서 확인 · " + new URL(link.href).hostname;
                 content.append(link);
             }
+            if (sessionId) await showSubmission(content, sessionId, versionId);
             loaded = true;
         } catch {
             content.textContent = "상세 내용을 불러오지 못했습니다. 접었다가 다시 열어주세요.";
         } finally { loading = false; }
     };
     return details;
+}
+async function showSubmission(content, sessionId, versionId) {
+    const path = "/chat/" + sessionId + "/versions/" + versionId + "/submission";
+    const panel = document.createElement("section");
+    panel.dataset.submissionVersion = versionId;
+    const status = document.createElement("p");
+    status.setAttribute("role", "status");
+    const button = document.createElement("button");
+    button.type = "button";
+    panel.append(status, button);
+    content.append(panel);
+    let state;
+    function render(value) {
+        state = value;
+        const submitted = state.status === "SUBMITTED_BY_USER";
+        status.textContent = submitted ? "내가 제출했다고 기록한 공고입니다." : "기관에 신청한 뒤 여기에 제출 여부를 기록할 수 있어요.";
+        button.textContent = submitted ? "내 제출 기록 취소" : "제출했어요";
+    }
+    panel.addEventListener("submission-saved", event => render(event.detail));
+    async function load() {
+        const response = await fetch(path, {cache:"no-store"});
+        if (!response.ok) throw new Error();
+        render(await response.json());
+    }
+    button.onclick = async () => {
+        button.disabled = true;
+        try {
+            if (!state) { await load(); return; }
+            const next = state.status === "PREPARING" ? "SUBMITTED_BY_USER" : "PREPARING";
+            const options = jsonPost({status:next, revision:state.revision});
+            const response = await fetch(path, {...options, method:"PUT"});
+            if (!response.ok) throw new Error();
+            const saved = await response.json();
+            if (id !== sessionId) return;
+            for (const view of document.querySelectorAll("[data-submission-version]")) {
+                if (view.dataset.submissionVersion === versionId) view.dispatchEvent(new CustomEvent("submission-saved", {detail:saved}));
+            }
+            if (byId("prepared-panel").open) await loadPreparedNotices();
+        } catch {
+            state = null;
+            status.textContent = "최신 제출 기록을 확인해주세요.";
+            button.textContent = "다시 확인";
+        } finally { button.disabled = false; }
+    };
+    button.disabled = true;
+    try { await load(); }
+    catch { status.textContent = "제출 기록을 불러오지 못했습니다."; button.textContent = "다시 확인"; }
+    finally { button.disabled = false; }
 }
 async function showDocumentProgress(content, sessionId, versionId) {
     const path = "/chat/" + sessionId + "/versions/" + versionId + "/documents";
@@ -669,7 +718,8 @@ async function loadPreparedNotices() {
         if (sequence !== preparedRequest || id !== sessionId) return;
         const existing = new Map([...list.children].map(article => [article.dataset.version, article]));
         const rows = notices.map(notice => {
-            const progressText = notice.prepared + " / " + notice.total + "개 서류 준비 완료"
+            const progressText = (notice.total ? notice.prepared + " / " + notice.total + "개 서류 준비 완료" : "등록된 준비 서류 없음")
+                    + (notice.submittedByUser ? " · 내가 제출했다고 기록함" : "")
                     + (notice.current ? "" : " · 이전 버전");
             const previous = existing.get(notice.versionId);
             if (previous) {
@@ -691,7 +741,7 @@ async function loadPreparedNotices() {
         if (rows.some((row, index) => list.children[index] !== row) || list.children.length !== rows.length) {
             list.replaceChildren(...rows);
         }
-        if (!notices.length) list.textContent = "공고 상세에서 준비한 서류를 체크하면 여기에 표시됩니다.";
+        if (!notices.length) list.textContent = "공고 상세에서 서류를 체크하거나 제출을 기록하면 여기에 표시됩니다.";
     } catch {
         if (sequence === preparedRequest && id === sessionId) list.textContent = "목록을 불러오지 못했습니다. 접었다가 다시 열어주세요.";
     }
