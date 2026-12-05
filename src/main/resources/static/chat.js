@@ -3,6 +3,7 @@ const key = "supportfit.chat.id";
 let id = sessionStorage.getItem(key);
 let lastDate = "";
 let sending = false;
+let pendingTurn = null;
 let checklistLoad = 0;
 const checklistUrl = () => "/chat/" + id + "/sample-checklist";
 function renderChecklist(view) {
@@ -127,6 +128,7 @@ function showChat(active) {
     byId("consent").hidden = active;
 }
 function reset() {
+    pendingTurn = null;
     byId("housing-edit").hidden = true;
     checklistLoad++;
     byId("checklist").open = false;
@@ -231,14 +233,22 @@ async function sendMessage(content, respondingTo) {
     input.readOnly = true;
     byId("erase").disabled = byId("send").disabled = true;
     try {
-        const turn = await (await request("/chat/" + id + "/messages", jsonPost({content, respondingTo}))).json();
+        if (!pendingTurn || pendingTurn.content !== content || pendingTurn.respondingTo !== respondingTo) {
+            pendingTurn = {content, respondingTo, key:crypto.randomUUID()};
+        }
+        const options = jsonPost({content, respondingTo});
+        options.headers["Idempotency-Key"] = pendingTurn.key;
+        const turn = await (await request("/chat/" + id + "/messages", options)).json();
+        pendingTurn = null;
         append(turn);
         append(turn.reply);
         if (!respondingTo) input.value = "";
         byId("notice").textContent = "";
         await refreshProfile();
-    } catch (error) { report(error); }
-    finally {
+    } catch (error) {
+        report(error);
+        if (pendingTurn) byId("notice").textContent = "전송 결과를 확인하지 못했습니다. 같은 메시지나 선택지를 다시 보내세요.";
+    } finally {
         sending = input.readOnly = false;
         byId("erase").disabled = byId("send").disabled = false;
         input.focus();
