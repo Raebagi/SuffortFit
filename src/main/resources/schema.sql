@@ -204,3 +204,14 @@ CREATE TABLE rent_notice_answers (
     separate_household varchar(7),
     owns_home varchar(7)
 );
+
+CREATE TABLE rent_review_snapshot (
+    session_id uuid NOT NULL REFERENCES consultation_session(id) ON DELETE CASCADE,
+    revision integer NOT NULL,
+    profile_version integer NOT NULL,
+    notice_version uuid NOT NULL REFERENCES program_version(id),
+    result_status varchar(64) NOT NULL,
+    reasons varchar(2000) NOT NULL,
+    evaluated_at timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY(session_id, revision)
+);

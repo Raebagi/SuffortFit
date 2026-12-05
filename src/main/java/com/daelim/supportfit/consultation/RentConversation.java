@@ -17,16 +17,24 @@ class RentConversation {
     private final ConsultationSessionService sessions;
     private final ChatAgeProfile profiles;
     private final RentAnswerRepository repository;
+    private final ReviewSnapshots snapshots;
     private final ChatMessages messages;
     private final EntityManager entities;
 
     RentConversation(ConsultationSessionService sessions, ChatAgeProfile profiles, RentAnswerRepository repository,
-                     ChatMessages messages, EntityManager entities) {
+                     ChatMessages messages, EntityManager entities, ReviewSnapshots snapshots) {
+        this.snapshots = snapshots;
         this.sessions = sessions;
         this.profiles = profiles;
         this.repository = repository;
         this.messages = messages;
         this.entities = entities;
+    }
+
+    @Transactional(readOnly=true)
+    public List<ReviewSnapshots.Snapshot> snapshots(UUID id, String token) {
+        sessions.requireOwnedSession(id, token);
+        return snapshots.list(id);
     }
 
     @Transactional(readOnly=true)
@@ -74,6 +82,7 @@ class RentConversation {
         }
         var result = RentNoticeReview.evaluate(age, a);
         repository.save(id, new RentAnswerRepository.State(state.revision()+1, a));
+        if (result.next() == null) snapshots.save(id, state.revision()+1, age.profileVersion(), result);
         String reply = switch (result.next() == null ? "" : result.next()) {
             case "YEAR" -> "몇 년생인가요?";
             case "SEPARATE" -> "현재 부모님과 따로 거주하나요?";

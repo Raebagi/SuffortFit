@@ -1,8 +1,6 @@
 package com.daelim.supportfit.program;
 
-import java.time.LocalDate;
 import java.time.OffsetDateTime;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -17,11 +15,11 @@ import org.springframework.web.bind.annotation.RestController;
 class OfficialNoticeController {
     private final JdbcTemplate jdbc;
 
-    OfficialNoticeController(JdbcTemplate jdbc) { this.jdbc = jdbc; }
-
-    record Notice(String title, String agency, String officialUrl, LocalDate start, LocalDate end,
-                  String status, OffsetDateTime verifiedAt, OffsetDateTime periodCheckedAt,
-                  String periodCheckResult, OffsetDateTime periodAttemptedAt, UUID versionId) {}
+    private final OfficialNoticeCatalog catalog;
+    OfficialNoticeController(JdbcTemplate jdbc, OfficialNoticeCatalog catalog) {
+        this.jdbc = jdbc;
+        this.catalog = catalog;
+    }
 
     record Detail(String title, String officialUrl, OffsetDateTime verifiedAt, List<String> evidence) {}
 
@@ -40,25 +38,5 @@ class OfficialNoticeController {
     }
 
     @GetMapping("/api/v1/official-notices")
-    public List<Notice> notices() {
-        return jdbc.query("""
-                select v.* from program p join data_source s on s.id=p.source_id
-                join program_version v on v.id=p.current_version_id
-                where s.enabled and v.verification_status='REVIEWED'
-                order by v.last_verified_at desc, p.id
-                """, (row, index) -> {
-            var start = row.getObject("start_date", LocalDate.class);
-            var end = row.getObject("end_date", LocalDate.class);
-            var today = LocalDate.now(ZoneId.of(row.getString("timezone")));
-            String status = "접수 상태 확인 필요";
-            if (end != null && today.isAfter(end)) status = "접수 마감";
-            else if (start != null && today.isBefore(start)) status = "접수 예정";
-            String result = row.getString("period_check_result");
-            if (result != null && !"MATCHED".equals(result)) status = "접수 상태 확인 필요";
-            return new Notice(row.getString("title"), row.getString("agency"), row.getString("official_url"),
-                    start, end, status, row.getObject("last_verified_at", OffsetDateTime.class),
-                    row.getObject("period_checked_at", OffsetDateTime.class), result,
-                    row.getObject("period_attempted_at", OffsetDateTime.class), row.getObject("id", UUID.class));
-        });
-    }
+    public List<OfficialNoticeCatalog.Notice> notices() { return catalog.notices(); }
 }

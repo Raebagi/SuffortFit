@@ -42,3 +42,29 @@ INSERT INTO evidence_chunk(id,program_version_id,ordinal,text) VALUES
 
 UPDATE program SET current_version_id='00000000-0000-4000-8000-000000000005'
 WHERE id='00000000-0000-4000-8000-000000000002';
+
+-- Reviewed public service instructions. The application board also contains private applicant posts.
+INSERT INTO data_source(id,name,base_url,enabled)
+VALUES ('00000000-0000-4000-8000-000000000011','안산시 일자리센터','https://www.ansan.go.kr',true);
+INSERT INTO program(id,source_id,external_id)
+VALUES ('00000000-0000-4000-8000-000000000012','00000000-0000-4000-8000-000000000011','B0627/2026');
+INSERT INTO program_version(id,program_id,version_number,content_hash,title,agency,category,raw_text,official_url,
+    period_type,start_date,timezone,verification_status,requirements_complete,last_verified_at)
+SELECT '00000000-0000-4000-8000-000000000013','00000000-0000-4000-8000-000000000012',1,
+    RAWTOHEX(HASH('SHA-256',STRINGTOUTF8(extract_text))),'2026년 청년취업 면접복장 무료대여','안산시 일자리센터',
+    'EMPLOYMENT',extract_text,'https://www.ansan.go.kr/www/common/bbs/selectPageListBbs.do?bbs_code=B0627',
+    'ROLLING',DATE '2026-01-07','Asia/Seoul','REVIEWED',false,TIMESTAMP WITH TIME ZONE '2026-12-04 03:00:00+09:00'
+FROM (VALUES ('안산시 주민등록 18~39세 청년 대상. 면접 일정과 구직인증번호 확인. 예산 소진 시 종료.')) AS reviewed(extract_text);
+UPDATE program SET current_version_id='00000000-0000-4000-8000-000000000013'
+WHERE id='00000000-0000-4000-8000-000000000012';
+INSERT INTO evidence_chunk(id,program_version_id,ordinal,text) VALUES
+('00000000-0000-4000-8000-000000000014','00000000-0000-4000-8000-000000000013',1,
+ '안산시에 주민등록을 둔 18~39세 청년의 면접복장을 연간 최대 3회 대여합니다.'),
+('00000000-0000-4000-8000-000000000015','00000000-0000-4000-8000-000000000013',2,
+ '휴일을 제외하고 면접 3일 전까지 신청할 수 있도록 면접일, 회사 정보, 구직인증번호를 준비하세요.'),
+('00000000-0000-4000-8000-000000000016','00000000-0000-4000-8000-000000000013',3,
+ '예산 소진 시 종료됩니다. 시청 신청 게시판에서 접수 가능 여부를 확인하세요. 승인 후 받은 쿠폰으로 대여를 예약합니다.');
+INSERT INTO region(code,name) VALUES ('ANSAN','안산시');
+INSERT INTO program_region(program_version_id,region_code) VALUES
+('00000000-0000-4000-8000-000000000005','ANSAN'),
+('00000000-0000-4000-8000-000000000013','ANSAN');

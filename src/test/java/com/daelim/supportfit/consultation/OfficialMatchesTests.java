@@ -1,0 +1,46 @@
+package com.daelim.supportfit.consultation;
+
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+import static org.assertj.core.api.Assertions.*;
+
+@SpringBootTest(properties="supportfit.privacy-version=test-v1")
+@Transactional
+class OfficialMatchesTests {
+    @Autowired OfficialMatches matches;
+    @Autowired ConsultationSessionService sessions;
+    @Autowired ChatTurnService chat;
+    @Autowired ChatAgeProfile profiles;
+    @Autowired RegionProfile regions;
+    @Autowired InterestProfile interests;
+    @Autowired SampleChecklist preparation;
+    @Autowired JdbcTemplate jdbc;
+
+    @Test void confirmsRegionFiltersReviewedProgramsAndRestoresPreparation() {
+        var created = sessions.create(true, "test-v1");
+        var id = created.sessionId();
+        String token = created.sessionToken();
+        chat.send(id, token, "경기도 안산시에 사는 25살입니다.");
+        var profile = profiles.summary(id, token);
+        assertThat(profile.region().state()).isEqualTo("PROPOSED");
+        assertThat(matches.get(id, token).getBody().candidates()).hasSize(2);
+        regions.update(id, token, profile.age().profileVersion(), RegionProfile.Region.OTHER);
+        assertThat(matches.get(id, token).getBody().state()).isEqualTo("NO_MATCH");
+        assertThatThrownBy(() -> regions.update(id, token, profile.age().profileVersion(), RegionProfile.Region.ANSAN))
+                .isInstanceOf(ResponseStatusException.class);
+        regions.update(id, token, profiles.get(id, token).profileVersion(), RegionProfile.Region.ANSAN);
+        interests.update(id, token, profiles.get(id, token).profileVersion(), List.of(InterestProfile.Field.EMPLOYMENT));
+        var candidate = matches.get(id, token).getBody().candidates().get(0);
+        assertThat(candidate.notice().title()).contains("면접복장");
+        assertThat(candidate.notice().status()).isEqualTo("접수 상태 확인 필요");
+        var saved = preparation.set(id, token, "ansan-interview-2026-v1", SampleChecklist.Item.JOB_ID, true, 1);
+        assertThat(preparation.get(id, token, "ansan-interview-2026-v1")).isEqualTo(saved);
+        jdbc.update("update data_source set enabled=false");
+        assertThat(matches.get(id, token).getBody().state()).isEqualTo("NO_DATA");
+    }
+}
