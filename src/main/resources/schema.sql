@@ -223,3 +223,13 @@ CREATE TABLE interview_answer (
     revision integer NOT NULL,
     PRIMARY KEY(session_id, field_key)
 );
+
+CREATE TABLE notice_discovery_candidate (
+    source_id uuid NOT NULL REFERENCES data_source(id),
+    external_id varchar(64) NOT NULL,
+    title text NOT NULL,
+    official_url text NOT NULL,
+    first_seen_at timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_seen_at timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY(source_id, external_id)
+);
