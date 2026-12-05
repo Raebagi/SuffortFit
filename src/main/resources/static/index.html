@@ -1,10 +1,12 @@
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>상담 대화 · 지원핏</title><link rel="stylesheet" href="/chat.css"><script src="/rent-review.js" defer></script><script src="/chat.js" defer></script></head>
+<title>상담 대화 · 지원핏</title><link rel="stylesheet" href="/consultation.css"><script src="/rent-review.js" defer></script><script src="/chat.js" defer></script></head>
 <body>
 <header><div class="brand"><span class="logo" aria-hidden="true">핏</span>지원핏</div><span class="sub">개인 지원 상담</span></header>
 <main>
-  <div class="bar"><div><small>내 상담</small><h1>상담 대화</h1></div><button id="erase" class="quiet" hidden>대화 삭제</button></div>
+  <aside aria-label="상담 도구">
+  <button id="tools-toggle" type="button" aria-controls="tools" aria-expanded="false">공고 · 상담 도구 <span aria-hidden="true">⌄</span></button>
+  <div id="tools"><h2>상담 도구</h2>
   <details id="profile-summary" hidden><summary>내 상담 정보</summary>
     <dl><dt>나이</dt><dd id="summary-age">아직 입력하지 않았습니다.</dd>
         <dt>주거 유형</dt><dd id="summary-housing">아직 입력하지 않았습니다.</dd></dl>
@@ -39,7 +41,11 @@
       </details>
     </div>
   </details>
-  <section id="thread" role="log" tabindex="0" aria-label="상담 메시지" aria-live="polite" aria-relevant="additions">
+  </div></aside>
+  <div class="conversation">
+  <div class="bar"><h1>지원 상담</h1><button id="erase" class="quiet" hidden>대화 삭제</button></div>
+  <div id="welcome"><div class="illustration" aria-hidden="true"><i>•••</i><b>✓</b></div><h2>어떤 지원을 찾고 계세요?</h2><p>사는 지역과 요즘 고민을 들려주세요.<br>필요한 내용을 하나씩 확인하며 지원 제도를 찾아볼게요.</p></div>
+  <section id="thread" role="log" tabindex="0" aria-label="상담 메시지" aria-live="polite" aria-relevant="additions" hidden>
     <div class="incoming"><span class="avatar" aria-hidden="true">핏</span><div><strong>지원핏</strong><p class="bubble">어떤 지원이 필요하신가요?<br>사는 지역과 요즘 상황을 편하게 남겨주세요.</p></div></div>
     <div id="entries"></div>
   </section>
@@ -51,11 +57,11 @@
       <span id="age-date-group" hidden><label for="age-date">이 나이의 기준일</label><input id="age-date" type="date"></span>
       <button>확인</button><button type="button" id="skip-age" class="quiet">건너뛰기</button>
     </form>
-    <form id="consent"><p>같은 탭에서 새로고침해도 대화가 이어집니다. 세션은 최대 24시간 유지됩니다. 이름·연락처·주민번호는 입력하지 마세요.</p>
+    <form id="consent"><p>상담은 같은 탭에서 최대 24시간 이어집니다.<br>이름·연락처·주민번호는 입력하지 마세요.</p>
       <label><input type="checkbox" required> 상담 내용 저장에 동의합니다.</label><button id="start">대화 시작</button></form>
     <form id="composer" hidden><label for="message">메시지</label><div class="inputrow"><textarea id="message" rows="2" maxlength="2000" placeholder="내 상황을 입력하세요" required></textarea><button id="send">보내기</button></div><small>Enter로 전송 · Shift + Enter로 줄바꿈</small></form>
     <p id="notice" role="status"></p>
-  </footer>
+  </footer></div>
 </main>
 </body></html>
 
