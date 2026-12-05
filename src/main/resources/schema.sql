@@ -195,3 +195,12 @@ CREATE TABLE profile_fact (
     UNIQUE (session_id, field_key)
 );
 
+
+CREATE TABLE rent_notice_answers (
+    session_id uuid PRIMARY KEY REFERENCES consultation_session(id) ON DELETE CASCADE,
+    revision integer NOT NULL,
+    birth_year integer,
+    skip_year boolean NOT NULL,
+    separate_household varchar(7),
+    owns_home varchar(7)
+);

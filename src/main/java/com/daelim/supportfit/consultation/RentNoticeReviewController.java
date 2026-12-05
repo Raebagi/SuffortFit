@@ -4,7 +4,7 @@ import java.util.UUID;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.jdbc.core.JdbcTemplate;
+
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -12,11 +12,14 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 class RentNoticeReviewController {
     private final ChatAgeProfile profiles;
-    private final JdbcTemplate jdbc;
+    private final RentAnswerRepository repository;
 
-    RentNoticeReviewController(ChatAgeProfile profiles, JdbcTemplate jdbc) {
+    private final RentConversation conversation;
+
+    RentNoticeReviewController(ChatAgeProfile profiles, RentAnswerRepository repository, RentConversation conversation) {
+        this.conversation = conversation;
         this.profiles = profiles;
-        this.jdbc = jdbc;
+        this.repository = repository;
     }
 
     @PostMapping(value="/chat/{id}/official-rent-review", consumes="application/json")
@@ -25,14 +28,25 @@ class RentNoticeReviewController {
             @CookieValue(value="supportfit_chat", defaultValue="") String token,
             @RequestBody RentNoticeReview.Answers answers) {
         var age = profiles.summary(id, token).age();
-        boolean available = Boolean.TRUE.equals(jdbc.queryForObject("""
-                select exists(select 1 from program p join data_source s on s.id=p.source_id
-                    join program_version v on v.id=p.current_version_id
-                    where v.id=? and s.enabled and v.verification_status='REVIEWED')
-                """, Boolean.class, UUID.fromString("00000000-0000-4000-8000-000000000005")));
-        if (!available) throw new ResponseStatusException(HttpStatus.CONFLICT);
+        repository.requireAvailable();
+        validate(answers);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(RentNoticeReview.evaluate(age, answers));
+    }
+    @GetMapping("/chat/{id}/official-rent-review/history")
+    ResponseEntity<RentConversation.View> history(@PathVariable UUID id,
+            @CookieValue(value="supportfit_chat", defaultValue="") String token) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(conversation.read(id, token));
+    }
+
+    @PostMapping(value="/chat/{id}/official-rent-review/history", consumes="application/json")
+    ResponseEntity<RentConversation.View> change(@PathVariable UUID id,
+            @CookieValue(value="supportfit_chat", defaultValue="") String token,
+            @RequestBody RentConversation.Change change) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(conversation.change(id, token, change));
+    }
+
+    static void validate(RentNoticeReview.Answers answers) {
         if (answers.birthYear() != null && (answers.birthYear() < 1000 || answers.birthYear() > 9999))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(RentNoticeReview.evaluate(age, answers));
     }
 }
