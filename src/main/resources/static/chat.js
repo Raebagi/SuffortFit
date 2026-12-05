@@ -318,6 +318,7 @@ async function refreshProfile() {
     const profile = await (await request("/chat/" + id + "/profile-summary")).json();
     renderAge(profile.age);
     byId("region-choice").value = profile.region?.region ?? "";
+    byId("show-matches").hidden = profile.region?.state !== "CONFIRMED";
     const regionPrompt = byId("region-confirm");
     const revealRegion = regionPrompt.hidden && profile.region?.state === "PROPOSED";
     regionPrompt.hidden = profile.region?.state !== "PROPOSED";
@@ -383,6 +384,13 @@ byId("skip-age").onclick = () => reviewAge(null);
 const timeFormat = new Intl.DateTimeFormat("ko-KR", {hour:"numeric", minute:"2-digit"});
 const dateFormat = new Intl.DateTimeFormat("ko-KR", {dateStyle:"long"});
 
+byId("show-matches").onclick = () => {
+    byId("tools-toggle").setAttribute("aria-expanded", "true");
+    byId("official-panel").open = true;
+    const heading = byId("official-heading");
+    heading.focus({preventScroll:true});
+    heading.scrollIntoView({block:"nearest"});
+};
 byId("tools-toggle").onclick = event => {
     const button = event.currentTarget;
     button.setAttribute("aria-expanded", String(button.getAttribute("aria-expanded") !== "true"));
@@ -406,6 +414,7 @@ function showChat(active) {
     byId("consent").hidden = active;
 }
 function reset() {
+    byId("show-matches").hidden = true;
     byId("region-confirm").hidden = true;
     byId("interest-edit").reset();
     pendingTurn = null;
