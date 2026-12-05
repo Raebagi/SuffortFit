@@ -19,5 +19,5 @@ footer{padding:18px 24px}form p{margin:0 0 12px;font-size:14px;color:#4b605b}#co
 #sample-panel summary{cursor:pointer;color:#165747;font-weight:700}
 #sample-panel strong{display:block;margin-top:8px}
 #sample-panel p,#sample-panel ul{margin:5px 0}
-#checklist{margin:12px 0 4px;padding:8px 0;border-top:1px solid #cddbd6}
-#check-items label{display:block;padding:5px 0}
+#checklist,#workshop-checklist{margin:12px 0 4px;padding:8px 0;border-top:1px solid #cddbd6}
+.check-items label{display:block;padding:5px 0}

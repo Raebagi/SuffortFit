@@ -147,13 +147,17 @@ CREATE TABLE consultation_session (
 CREATE INDEX consultation_session_expiry_idx ON consultation_session (expires_at);
 
 CREATE TABLE sample_checklist (
-    session_id uuid PRIMARY KEY REFERENCES consultation_session(id) ON DELETE CASCADE,
+    session_id uuid NOT NULL REFERENCES consultation_session(id) ON DELETE CASCADE,
+    program_key varchar(32) NOT NULL,
+    PRIMARY KEY (session_id, program_key),
     version integer NOT NULL CHECK (version >= 1)
 );
 CREATE TABLE sample_checklist_done (
-    session_id uuid NOT NULL REFERENCES sample_checklist(session_id) ON DELETE CASCADE,
+    session_id uuid NOT NULL,
+    program_key varchar(32) NOT NULL,
     item_key varchar(32) NOT NULL,
-    PRIMARY KEY (session_id, item_key)
+    PRIMARY KEY (session_id, program_key, item_key),
+    FOREIGN KEY (session_id, program_key) REFERENCES sample_checklist(session_id, program_key) ON DELETE CASCADE
 );
 
 CREATE TABLE message (
