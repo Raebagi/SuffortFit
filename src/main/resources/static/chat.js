@@ -71,6 +71,7 @@ function jsonPost(body) {
     return {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)};
 }
 function append(entry) {
+    byId("housing-choices")?.remove();
     const date = new Date(entry.createdAt);
     const day = dateFormat.format(date);
     if (lastDate !== day) {
@@ -95,6 +96,19 @@ function append(entry) {
         sender.textContent = "지원핏 · 연습 상담";
         const group = document.createElement("div");
         group.append(sender, bubble, time);
+        if (entry.choices?.length) {
+            const choices = document.createElement("div");
+            choices.id = "housing-choices";
+            for (const label of entry.choices) {
+                const button = document.createElement("button");
+                button.type = "button";
+                button.className = "quiet";
+                button.textContent = label;
+                button.onclick = () => sendMessage(label, entry.id);
+                choices.append(button);
+            }
+            group.append(choices);
+        }
         row.append(group);
     }
     byId("entries").append(row);
@@ -116,16 +130,19 @@ byId("consent").onsubmit = async event => {
 };
 byId("composer").onsubmit = async event => {
     event.preventDefault();
+    await sendMessage(byId("message").value, null);
+};
+async function sendMessage(content, respondingTo) {
     const input = byId("message");
-    if (sending || !input.value.trim()) return;
+    if (sending || !content.trim()) return;
     sending = true;
     input.readOnly = true;
     byId("erase").disabled = byId("send").disabled = true;
     try {
-        const turn = await (await request("/chat/" + id + "/messages", jsonPost({content:input.value}))).json();
+        const turn = await (await request("/chat/" + id + "/messages", jsonPost({content, respondingTo}))).json();
         append(turn);
         append(turn.reply);
-        input.value = "";
+        if (!respondingTo) input.value = "";
         byId("notice").textContent = "";
         await refreshAge();
     } catch (error) { report(error); }

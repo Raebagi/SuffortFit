@@ -66,7 +66,7 @@ public class ChatController {
     @ResponseStatus(HttpStatus.CREATED)
     public TurnResponse send(@PathVariable UUID id, @CookieValue(value="supportfit_chat", defaultValue="") String token,
             @Valid @RequestBody Input input) {
-        var turn = turns.send(id, token, input.content());
+        var turn = turns.send(id, token, input.content(), input.respondingTo());
         return new TurnResponse(Entry.from(turn.user()), Entry.from(turn.reply()));
     }
 
@@ -76,11 +76,11 @@ public class ChatController {
         sessions.delete(id, token);
     }
 
-    public record Input(@NotBlank @Size(max=2000) String content) {}
+    public record Input(@NotBlank @Size(max=2000) String content, UUID respondingTo) {}
     public record TurnResponse(@com.fasterxml.jackson.annotation.JsonUnwrapped Entry user, Entry reply) {}
-    public record Entry(UUID id, ConsultationMessage.Role role, String content, Instant createdAt) {
+    public record Entry(UUID id, ConsultationMessage.Role role, String content, Instant createdAt, List<String> choices) {
         static Entry from(ConsultationMessage message) {
-            return new Entry(message.getId(), message.getRole(), message.getContent(), message.getCreatedAt());
+            return new Entry(message.getId(), message.getRole(), message.getContent(), message.getCreatedAt(), HousingAnswer.choices(message));
         }
     }
 }

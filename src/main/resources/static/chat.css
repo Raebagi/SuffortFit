@@ -9,3 +9,5 @@ footer{padding:18px 24px}form p{margin:0 0 12px;font-size:14px;color:#4b605b}#co
 #age-review{padding:10px 0;border-bottom:1px solid #d8e2de;margin-bottom:8px}
 #age-review label{display:block;font-weight:700}
 #age-years{font:inherit;width:5em;padding:6px;border:1px solid #aebeb8;border-radius:8px}
+#housing-choices{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+#housing-choices button{border:1px solid #a1bab1;background:white}
