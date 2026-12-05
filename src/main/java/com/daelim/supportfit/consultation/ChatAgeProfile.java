@@ -56,7 +56,9 @@ class ChatAgeProfile {
     }
 
     record Housing(String state, String value) {}
-    record Summary(View age, Housing housing) {}
+    record Summary(View age, Housing housing) {
+        public SampleRecommendation getSampleRecommendation() { return SampleRecommendation.evaluate(this); }
+    }
 
     private View view(ConsultationSession session) {
         return jdbc.query("""
