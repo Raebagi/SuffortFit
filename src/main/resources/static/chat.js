@@ -3,6 +3,42 @@ const key = "supportfit.chat.id";
 let id = sessionStorage.getItem(key);
 let lastDate = "";
 let sending = false;
+let checklistLoad = 0;
+const checklistUrl = () => "/chat/" + id + "/sample-checklist";
+function renderChecklist(view) {
+    byId("check-progress").textContent = view.steps.filter(step => step.done).length + " / " + view.steps.length + "개 준비 완료";
+    byId("check-items").replaceChildren(...view.steps.map(step => {
+        const box = document.createElement("input");
+        box.type = "checkbox";
+        box.checked = step.done;
+        box.onchange = async () => {
+            const sequence = ++checklistLoad;
+            byId("check-items").querySelectorAll("input").forEach(input => input.disabled = true);
+            try {
+                const options = jsonPost({expectedVersion:view.version, done:box.checked});
+                options.method = "PUT";
+                const result = await (await request(checklistUrl() + "/" + step.key, options)).json();
+                if (sequence === checklistLoad) renderChecklist(result);
+            } catch (error) {
+                report(error);
+                if (id && sequence === checklistLoad) await loadChecklist();
+            }
+        };
+        const label = document.createElement("label");
+        label.append(box, " " + step.label);
+        return label;
+    }));
+}
+async function loadChecklist() {
+    const sequence = ++checklistLoad;
+    try {
+        const view = await (await request(checklistUrl())).json();
+        if (sequence === checklistLoad) renderChecklist(view);
+    } catch (error) { report(error); }
+}
+byId("checklist").ontoggle = () => {
+    if (id && byId("checklist").open) loadChecklist();
+};
 let ageVersion = 0;
 function toggleAgeDate() {
     const enabled = byId("age-basis").value === "INTERNATIONAL";
@@ -71,6 +107,10 @@ function showChat(active) {
     byId("consent").hidden = active;
 }
 function reset() {
+    checklistLoad++;
+    byId("checklist").open = false;
+    byId("check-items").replaceChildren();
+    byId("check-progress").textContent = "";
     byId("sample-panel").hidden = true;
     byId("sample-panel").open = false;
     byId("sample-reasons").replaceChildren();
