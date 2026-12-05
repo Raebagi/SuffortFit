@@ -8,6 +8,13 @@
   <details id="profile-summary" hidden><summary>내 상담 정보</summary>
     <dl><dt>나이</dt><dd id="summary-age">아직 입력하지 않았습니다.</dd>
         <dt>주거 유형</dt><dd id="summary-housing">아직 입력하지 않았습니다.</dd></dl>
+    <form id="interest-edit"><fieldset><legend>관심 분야 (복수 선택)</legend>
+      <label><input type="checkbox" value="HOUSING">주거</label>
+      <label><input type="checkbox" value="EMPLOYMENT">취업</label>
+      <label><input type="checkbox" value="EDUCATION">교육</label>
+      <label><input type="checkbox" value="LIVING">생활</label>
+      <label><input type="checkbox" value="STARTUP">창업</label>
+      <button>관심 분야 저장</button></fieldset></form>
     <form id="housing-edit" hidden><label for="housing-choice">주거 유형 변경</label>
       <select id="housing-choice" required></select><button>저장</button></form>
   </details>

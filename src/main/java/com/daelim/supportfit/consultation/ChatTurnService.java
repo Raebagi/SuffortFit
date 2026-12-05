@@ -19,9 +19,11 @@ class ChatTurnService {
     private final EntityManager entities;
     private final ChatAgeProfile ageProfile;
     private final JdbcTemplate jdbc;
+    private final InterestProfile interests;
 
     ChatTurnService(ConsultationSessionService sessions, ChatMessages messages, LocalFollowUp assistant,
-            EntityManager entities, ChatAgeProfile ageProfile, JdbcTemplate jdbc) {
+            EntityManager entities, ChatAgeProfile ageProfile, JdbcTemplate jdbc, InterestProfile interests) {
+        this.interests = interests;
         this.sessions = sessions;
         this.messages = messages;
         this.assistant = assistant;
@@ -63,7 +65,7 @@ class ChatTurnService {
             if (!time.isAfter(previous)) time = previous.plus(1, ChronoUnit.MICROS);
         }
         var user = ConsultationMessage.userInput(session, content, time);
-        var reply = ConsultationMessage.reply(session, assistant.next(history, content), time.plus(1, ChronoUnit.MICROS));
+        var reply = ConsultationMessage.reply(session, assistant.next(history, content, !interests.read(id).isEmpty()), time.plus(1, ChronoUnit.MICROS));
         user.markProcessed();
         var savedUser = messages.saveAndFlush(user);
         ageProfile.propose(session, savedUser);

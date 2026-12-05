@@ -20,7 +20,7 @@ class SampleRecommendationTests {
     void evaluatesBothRequiredConditions(int years, String state, LocalDate date, String type, String expected) {
         var age = new ChatAgeProfile.View(1, years, state, ChatAgeProfile.Basis.INTERNATIONAL, date);
         var housing = type == null ? null : new ChatAgeProfile.Housing("CONFIRMED", type);
-        var result = SampleRecommendation.evaluate(new ChatAgeProfile.Summary(age, housing));
+        var result = SampleRecommendation.evaluate(new ChatAgeProfile.Summary(age, housing, java.util.List.of()));
         assertThat(result.status()).isEqualTo(expected);
         assertThat(result.reasons()).hasSize(2);
     }
