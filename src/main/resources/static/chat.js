@@ -160,21 +160,32 @@ async function showDocumentProgress(content, sessionId, versionId) {
 }
 
 let noticeRequest = 0;
-function filterNoticePeriod() {
+function filterNotices() {
     const selected = byId("notice-period").value;
+    const category = byId("notice-category").value;
+    const words = byId("notice-query").value.normalize("NFC").trim().toLocaleLowerCase("ko-KR").split(/\s+/).filter(Boolean);
     const cards = byId("official-notices").querySelectorAll(":scope > article");
     let visible = 0;
     for (const card of cards) {
-        card.hidden = Boolean(selected && card.dataset.recruitmentStatus !== selected);
+        card.hidden = Boolean((selected && card.dataset.recruitmentStatus !== selected)
+                || (category && card.dataset.category !== category)
+                || words.some(word => !card.dataset.searchText.includes(word)));
         if (!card.hidden) visible++;
     }
     byId("period-empty").hidden = !cards.length || visible > 0;
 }
-byId("notice-period").onchange = filterNoticePeriod;
-byId("clear-period").onclick = () => {
+byId("notice-period").onchange = filterNotices;
+byId("notice-category").onchange = filterNotices;
+byId("notice-query").oninput = filterNotices;
+function clearNoticeFilters() {
+    byId("notice-query").value = "";
+    byId("notice-category").value = "";
     byId("notice-period").value = "";
-    filterNoticePeriod();
-    byId("notice-period").focus();
+}
+byId("clear-period").onclick = () => {
+    clearNoticeFilters();
+    filterNotices();
+    byId("notice-query").focus();
 };
 async function loadNotices() {
     if (!byId("official-panel").open) return;
@@ -199,6 +210,8 @@ async function loadNotices() {
         panel.replaceChildren(...notices.map(({notice, assessment, reasons, guided, interview, askHousing}) => {
             const article = document.createElement("article");
             article.dataset.recruitmentStatus = notice.recruitmentStatus ?? "UNKNOWN";
+            article.dataset.category = notice.category;
+            article.dataset.searchText = [notice.title, notice.agency].join(" ").normalize("NFC").toLocaleLowerCase("ko-KR");
             const link = document.createElement("a");
             link.href = notice.officialUrl;
             link.textContent = notice.title + " · 원문 보기";
@@ -252,7 +265,7 @@ async function loadNotices() {
             }
             return article;
         }));
-        filterNoticePeriod();
+        filterNotices();
         if (!notices.length) panel.textContent = data.state === "NO_MATCH" ? "확인한 지역과 관심 분야에 해당하는 공식 공고가 없습니다." : "현재 검토된 공식 공고가 없습니다.";
     } catch { if (sequence !== noticeRequest || sessionId !== id) return; panel.textContent = "공고를 불러오지 못했습니다. 접었다가 다시 열어주세요."; }
 };
@@ -497,7 +510,7 @@ function showChat(active) {
     byId("consent").hidden = active;
 }
 function reset() {
-    byId("notice-period").value = "";
+    clearNoticeFilters();
     byId("period-empty").hidden = true;
     byId("session-expiry").removeAttribute("datetime");
     byId("session-expiry").textContent = "";
