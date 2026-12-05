@@ -50,6 +50,9 @@ h1 { font-size: 18px; margin: 0; }
 #starter-prompts { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
 #starter-prompts p { flex-basis: 100%; margin: 0; font-size: 13px; color: #53685d; }
 #starter-prompts button { background: white; border: 1px solid #bbcebe; color: var(--green); font-size: 14px; text-align: left; }
+#region-confirm fieldset { margin: 10px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: white; }
+#region-confirm legend { padding-inline: 5px; font-weight: 650; }
+#region-confirm button { margin-block: 3px; font-size: 14px; }
 #entries:not(:empty) + #starter-prompts,
 .conversation:has(#message:not(:placeholder-shown)) #starter-prompts { display: none; }
 time { font-size: 11px; }
