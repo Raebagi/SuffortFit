@@ -3,6 +3,7 @@ package com.daelim.supportfit.program;
 import jakarta.validation.constraints.*;
 import java.time.LocalDate;
 import java.util.UUID;
+import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -15,7 +16,7 @@ class ReviewedPublication {
     record Review(@NotNull UUID source, @NotBlank @Size(max=64) String externalId, @Min(1) int revision,
                   @NotBlank @Size(max=120) String agency, @NotNull Category category, @NotNull Boolean ansanOnly,
                   @NotBlank @Size(max=2000) String eligibility, @NotBlank @Size(max=2000) String instructions,
-                  LocalDate startDate, LocalDate endDate) {}
+                  LocalDate startDate, LocalDate endDate, @Size(max=30) List<@NotBlank @Size(max=200) String> documents) {}
     private record SourceNotice(String title, String url) {}
     private final JdbcTemplate jdbc;
     ReviewedPublication(JdbcTemplate jdbc) { this.jdbc = jdbc; }
@@ -40,6 +41,9 @@ class ReviewedPublication {
         String instructions = "신청 방법 · " + review.instructions().strip();
         String text = eligibility + "\n" + instructions;
         if (fixed) text += "\n접수 기간 · " + review.startDate() + " ~ " + review.endDate();
+        List<String> documents = review.documents() == null ? List.of()
+                : review.documents().stream().map(String::strip).distinct().toList();
+        if (!documents.isEmpty()) text += "\n준비 서류 · " + String.join("\n", documents);
         jdbc.update("""
                 insert into program_version(id,program_id,version_number,content_hash,title,agency,category,raw_text,
                     official_url,period_type,start_date,end_date,timezone,verification_status,requirements_complete,last_verified_at)
@@ -48,6 +52,14 @@ class ReviewedPublication {
                 fixed ? "FIXED" : "UNKNOWN",review.startDate(),review.endDate());
         jdbc.update("insert into evidence_chunk(id,program_version_id,ordinal,text) values(?,?,1,?),(?,?,2,?)",
                 UUID.randomUUID(),version,eligibility,UUID.randomUUID(),version,instructions);
+        for (int index = 0; index < documents.size(); index++) {
+            UUID evidence = UUID.randomUUID();
+            String name = documents.get(index);
+            jdbc.update("insert into evidence_chunk(id,program_version_id,ordinal,text) values(?,?,?,?)",
+                    evidence, version, index + 3, "준비 서류 · " + name);
+            jdbc.update("insert into program_document(id,program_version_id,name,evidence_chunk_id) values(?,?,?,?)",
+                    UUID.randomUUID(), version, name, evidence);
+        }
         if (review.ansanOnly()) jdbc.update("insert into program_region(program_version_id,region_code) values(?,'ANSAN')",version);
         jdbc.update("update program set current_version_id=? where id=?",version,program);
         jdbc.update("delete from notice_discovery_candidate where source_id=? and external_id=?",review.source(),review.externalId());

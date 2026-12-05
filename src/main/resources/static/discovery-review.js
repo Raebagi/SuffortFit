@@ -81,6 +81,13 @@ function publicationForm(candidate) {
     select("region","거주 지역 조건",[["ANSAN","안산시 한정"],["OTHER","안산시 한정 조건 없음"]]);
     field("eligibility","원문에서 확인한 지원 조건",document.createElement("textarea")).maxLength = 2000;
     field("instructions","원문에서 확인한 신청 방법",document.createElement("textarea")).maxLength = 2000;
+    const documents = field("documents","원문에서 확인한 준비 서류 (선택, 한 줄에 하나씩 · 해당 조건 포함)",document.createElement("textarea"));
+    documents.required = false;
+    documents.oninput = () => {
+        const lines = documents.value.split("\n").map(line => line.trim()).filter(Boolean);
+        documents.setCustomValidity(lines.length > 30 || lines.some(line => line.length > 200)
+            ? "서류는 최대 30개, 각 줄은 200자까지 입력하세요." : "");
+    };
     const dated = document.createElement("input");
     dated.type = "checkbox";
     const toggle = document.createElement("label");
@@ -104,7 +111,8 @@ function publicationForm(candidate) {
     editor.onsubmit = async event => {
         event.preventDefault();
         const values = Object.fromEntries(new FormData(editor));
-        const {region, ...fields} = values;
+        const {region, documents:documentText, ...fields} = values;
+        fields.documents = documentText.split("\n").map(line => line.trim()).filter(Boolean);
         submit.disabled = true;
         try {
             await request({method:"POST", body:JSON.stringify({...fields, ansanOnly:region === "ANSAN",

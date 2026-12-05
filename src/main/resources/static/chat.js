@@ -2,7 +2,7 @@ const byId = id => document.getElementById(id);
 function noticeDetails(versionId) {
     const details = document.createElement("details");
     const summary = document.createElement("summary");
-    summary.textContent = "지원 대상·내용·신청 방법 보기";
+    summary.textContent = "지원 대상·신청 방법·준비 서류 보기";
     const content = document.createElement("div");
     content.setAttribute("aria-live", "polite");
     details.append(summary, content);
@@ -22,6 +22,22 @@ function noticeDetails(versionId) {
                 return paragraph;
             }));
             if (!detail.evidence.length) content.textContent = "세부 내용은 원문을 확인해주세요.";
+            const heading = document.createElement("strong");
+            heading.textContent = "준비 서류";
+            content.append(heading);
+            if (detail.documents?.length) {
+                const list = document.createElement("ul");
+                for (const name of detail.documents) {
+                    const item = document.createElement("li");
+                    item.textContent = name;
+                    list.append(item);
+                }
+                content.append(list);
+            } else {
+                const hint = document.createElement("p");
+                hint.textContent = "원문에서 제출 서류를 확인하세요.";
+                content.append(hint);
+            }
             loaded = true;
         } catch {
             content.textContent = "상세 내용을 불러오지 못했습니다. 접었다가 다시 열어주세요.";

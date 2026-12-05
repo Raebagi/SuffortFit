@@ -21,19 +21,27 @@ class OfficialNoticeController {
         this.catalog = catalog;
     }
 
-    record Detail(String title, String officialUrl, OffsetDateTime verifiedAt, List<String> evidence) {}
+    record Detail(String title, String officialUrl, OffsetDateTime verifiedAt, List<String> evidence, List<String> documents) {}
 
     @GetMapping("/api/v1/official-notices/versions/{versionId}")
     @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public Detail detail(@PathVariable UUID versionId) {
-        var evidence = jdbc.queryForList("select text from evidence_chunk where program_version_id=? order by ordinal",
+        var documents = jdbc.queryForList("""
+                select d.name from program_document d join evidence_chunk e on e.id=d.evidence_chunk_id
+                where d.program_version_id=? order by e.ordinal,d.name
+                """, String.class, versionId);
+        var evidence = jdbc.queryForList("""
+                select e.text from evidence_chunk e where e.program_version_id=?
+                and not exists(select 1 from program_document d where d.evidence_chunk_id=e.id)
+                order by e.ordinal
+                """,
                 String.class, versionId);
         return jdbc.query("""
                 select v.title,v.official_url,v.last_verified_at from program_version v
                 join program p on p.id=v.program_id join data_source s on s.id=p.source_id
                 where v.id=? and s.enabled and v.verification_status='REVIEWED'
                 """, (row, index) -> new Detail(row.getString("title"), row.getString("official_url"),
-                row.getObject("last_verified_at", OffsetDateTime.class), evidence), versionId)
+                row.getObject("last_verified_at", OffsetDateTime.class), evidence, documents), versionId)
                 .stream().findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 
