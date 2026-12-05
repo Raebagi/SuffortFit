@@ -371,7 +371,14 @@ byId("skip-age").onclick = () => reviewAge(null);
 const timeFormat = new Intl.DateTimeFormat("ko-KR", {hour:"numeric", minute:"2-digit"});
 const dateFormat = new Intl.DateTimeFormat("ko-KR", {dateStyle:"long"});
 
+byId("tools-toggle").onclick = event => {
+    const button = event.currentTarget;
+    button.setAttribute("aria-expanded", String(button.getAttribute("aria-expanded") !== "true"));
+};
+
 function showChat(active) {
+    byId("welcome").hidden = active;
+    byId("thread").hidden = !active;
     byId("official-heading").textContent = active ? "내 상담 정보로 찾은 공식 공고" : "공식 공고 확인";
     byId("prepared-panel").hidden = !active;
     byId("prepared-panel").open = false;
