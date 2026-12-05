@@ -1,8 +1,11 @@
 package com.daelim.supportfit.consultation;
 
+import com.daelim.supportfit.program.ReviewedAgeRange;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 @Service
 class EligibilityTree {
@@ -11,7 +14,11 @@ class EligibilityTree {
     private record Node(UUID id, UUID parent, String type, String field, String operator, String expected,
                         String evidence, boolean complete) {}
     private final JdbcTemplate jdbc;
-    EligibilityTree(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+    private final ObjectMapper json;
+    EligibilityTree(JdbcTemplate jdbc, ObjectMapper json) {
+        this.jdbc = jdbc;
+        this.json = json;
+    }
 
     Assessment evaluate(UUID version, ChatAgeProfile.Summary profile) {
         var nodes = jdbc.query("""
@@ -47,6 +54,9 @@ class EligibilityTree {
         if ("RULE".equals(node.type())) {
             if (node.evidence()==null || node.evidence().isBlank()) return Verdict.UNKNOWN;
             reasons.add(node.evidence());
+            if ("internationalAge".equals(node.field()) && "BETWEEN".equals(node.operator())) {
+                return evaluateAge(node.expected(), profile.age(), reasons);
+            }
             var housing = profile.housing();
             if (!"housingType".equals(node.field()) || !"EQ".equals(node.operator())
                     || housing == null || !"CONFIRMED".equals(housing.state())) return Verdict.UNKNOWN;
@@ -63,5 +73,24 @@ class EligibilityTree {
         Verdict decisive = all ? Verdict.FAIL : Verdict.PASS;
         if (outcomes.contains(decisive)) return decisive;
         return outcomes.contains(Verdict.UNKNOWN) ? Verdict.UNKNOWN : (all ? Verdict.PASS : Verdict.FAIL);
+    }
+
+    private Verdict evaluateAge(String expected, ChatAgeProfile.View age, Set<String> reasons) {
+        ReviewedAgeRange range;
+        try {
+            range = json.readValue(expected, ReviewedAgeRange.class);
+        } catch (JacksonException invalid) {
+            return Verdict.UNKNOWN;
+        }
+        if (range == null) return Verdict.UNKNOWN;
+        String condition = range.asOf() + " 기준 만 " + range.min() + "~" + range.max() + "세";
+        if (age == null || !"CONFIRMED".equals(age.state()) || age.ageBasis() != ChatAgeProfile.Basis.INTERNATIONAL
+                || age.years() == null || !range.asOf().equals(age.ageAsOf())) {
+            reasons.add(condition + " 조건을 판단하려면 해당 기준일의 만 나이 확인이 필요합니다.");
+            return Verdict.UNKNOWN;
+        }
+        boolean within = range.min() <= age.years() && age.years() <= range.max();
+        reasons.add(condition + " · 확인한 나이 " + age.years() + "세 (" + (within ? "충족" : "불일치") + ")");
+        return within ? Verdict.PASS : Verdict.FAIL;
     }
 }

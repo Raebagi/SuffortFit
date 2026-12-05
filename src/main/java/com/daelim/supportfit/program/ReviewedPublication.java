@@ -9,6 +9,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.ObjectMapper;
 
 @Service
 class ReviewedPublication {
@@ -19,10 +20,14 @@ class ReviewedPublication {
                   @NotBlank @Size(max=2000) String eligibility, @NotBlank @Size(max=2000) String instructions,
                   LocalDate startDate, LocalDate endDate, @Size(max=30) List<@NotBlank @Size(max=200) String> documents,
                   @Size(max=2048) String applicationUrl, @Size(max=4) List<@NotNull Housing> allowedHousing,
-                  @Size(max=30) List<@NotBlank @Size(max=200) String> steps) {}
+                  @Size(max=30) List<@NotBlank @Size(max=200) String> steps, ReviewedAgeRange ageRange) {}
     private record SourceNotice(String title, String url) {}
     private final JdbcTemplate jdbc;
-    ReviewedPublication(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+    private final ObjectMapper json;
+    ReviewedPublication(JdbcTemplate jdbc, ObjectMapper json) {
+        this.jdbc = jdbc;
+        this.json = json;
+    }
 
     @Transactional
     public UUID publish(Review review) {
@@ -44,6 +49,7 @@ class ReviewedPublication {
         String eligibility = "지원 조건 · " + review.eligibility().strip();
         String instructions = "신청 방법 · " + review.instructions().strip();
         String text = eligibility + "\n" + instructions;
+        if (review.ageRange() != null) text += "\n만 나이 기준 · " + json.writeValueAsString(review.ageRange());
         if (applicationUrl != null) text += "\n공식 신청 링크 · " + applicationUrl;
         if (fixed) text += "\n접수 기간 · " + review.startDate() + " ~ " + review.endDate();
         List<String> documents = review.documents() == null ? List.of()
@@ -60,7 +66,7 @@ class ReviewedPublication {
         UUID eligibilityEvidence = UUID.randomUUID();
         jdbc.update("insert into evidence_chunk(id,program_version_id,ordinal,text) values(?,?,1,?),(?,?,2,?)",
                 eligibilityEvidence,version,eligibility,UUID.randomUUID(),version,instructions);
-        saveHousingRules(version, eligibilityEvidence, review.allowedHousing());
+        saveRules(version, eligibilityEvidence, review.allowedHousing(), review.ageRange());
         for (int index = 0; index < documents.size(); index++) {
             UUID evidence = UUID.randomUUID();
             String name = documents.get(index);
@@ -83,10 +89,19 @@ class ReviewedPublication {
         return version;
     }
 
-    private void saveHousingRules(UUID version, UUID evidence, List<Housing> allowed) {
+    private void saveRules(UUID version, UUID evidence, List<Housing> allowed, ReviewedAgeRange age) {
+        if (age == null && (allowed == null || allowed.isEmpty())) return;
+        UUID root = UUID.randomUUID();
+        jdbc.update("insert into eligibility_node(id,program_version_id,ordinal,node_type) values(?,?,1,'ALL')", root,version);
+        if (age != null) {
+            jdbc.update("""
+                    insert into eligibility_node(id,program_version_id,parent_id,ordinal,node_type,field_key,operator,value_json,evidence_chunk_id)
+                    values(?,?,?,1,'RULE','internationalAge','BETWEEN',? format json,?)
+                    """, UUID.randomUUID(), version, root, json.writeValueAsString(age), evidence);
+        }
         if (allowed == null || allowed.isEmpty()) return;
         UUID group = UUID.randomUUID();
-        jdbc.update("insert into eligibility_node(id,program_version_id,ordinal,node_type) values(?,?,1,'ANY')", group,version);
+        jdbc.update("insert into eligibility_node(id,program_version_id,parent_id,ordinal,node_type) values(?,?,?,2,'ANY')", group,version,root);
         int ordinal = 0;
         for (Housing housing : allowed.stream().distinct().toList()) {
             jdbc.update("""
