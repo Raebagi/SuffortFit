@@ -68,3 +68,7 @@ INSERT INTO region(code,name) VALUES ('ANSAN','안산시');
 INSERT INTO program_region(program_version_id,region_code) VALUES
 ('00000000-0000-4000-8000-000000000005','ANSAN'),
 ('00000000-0000-4000-8000-000000000013','ANSAN');
+
+-- The reviewed interview clothing service accepts requests on its official application board.
+UPDATE program_version SET application_url=official_url
+WHERE id='00000000-0000-4000-8000-000000000013';
