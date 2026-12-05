@@ -15,10 +15,17 @@ class SampleRecommendationTests {
         var mixed = new ChatAgeProfile.Summary(age, housing,
                 java.util.List.of(InterestProfile.Field.EMPLOYMENT, InterestProfile.Field.HOUSING));
         var employment = new ChatAgeProfile.Summary(age, housing, java.util.List.of(InterestProfile.Field.EMPLOYMENT));
-        assertThat(unfiltered.getMatchingSamples()).containsExactly(unfiltered.getSampleRecommendation());
+        assertThat(unfiltered.getMatchingSamples()).extracting(SampleRecommendation::programKey)
+                .containsExactly("rent", "career-workshop");
         assertThat(mixed.getMatchingSamples()).isEqualTo(unfiltered.getMatchingSamples());
         assertThat(mixed.getMatchingSamples().get(0).status()).isEqualTo("조건 불일치");
-        assertThat(employment.getMatchingSamples()).isEmpty();
+        assertThat(employment.getMatchingSamples()).singleElement().satisfies(sample -> {
+            assertThat(sample.category()).isEqualTo(InterestProfile.Field.EMPLOYMENT);
+            assertThat(sample.status()).isEqualTo("조건 충족 가능");
+            assertThat(sample.reasons()).hasSize(1);
+        });
+        assertThat(new ChatAgeProfile.Summary(age, housing, java.util.List.of(InterestProfile.Field.EDUCATION))
+                .getMatchingSamples()).isEmpty();
     }
     @ParameterizedTest
     @CsvSource({

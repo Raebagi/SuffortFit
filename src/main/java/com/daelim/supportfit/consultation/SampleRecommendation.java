@@ -4,19 +4,27 @@ import java.time.LocalDate;
 import java.util.List;
 
 /** Local exercise: both conditions must hold on the sample notice. */
-record SampleRecommendation(String status, List<String> reasons) {
+record SampleRecommendation(String programKey, InterestProfile.Field category, String title, String status, List<String> reasons) {
     static final LocalDate AGE_DATE = LocalDate.of(2026, 12, 1);
 
     private enum Match { PASS, UNKNOWN, FAIL }
     private record Check(Match match, String reason) {}
 
     static SampleRecommendation evaluate(ChatAgeProfile.Summary profile) {
-        Check age = checkAge(profile.age());
-        Check housing = checkHousing(profile.housing());
+        return result("rent", InterestProfile.Field.HOUSING, "청년 월세 지원",
+                List.of(checkAge(profile.age()), checkHousing(profile.housing())));
+    }
+
+    static SampleRecommendation employment(ChatAgeProfile.Summary profile) {
+        return result("career-workshop", InterestProfile.Field.EMPLOYMENT, "청년 취업 준비 워크숍",
+                List.of(checkAge(profile.age())));
+    }
+
+    private static SampleRecommendation result(String key, InterestProfile.Field category, String title, List<Check> checks) {
         String status = "조건 충족 가능";
-        if (age.match == Match.FAIL || housing.match == Match.FAIL) status = "조건 불일치";
-        else if (age.match == Match.UNKNOWN || housing.match == Match.UNKNOWN) status = "추가 확인 필요";
-        return new SampleRecommendation(status, List.of(age.reason, housing.reason));
+        if (checks.stream().anyMatch(check -> check.match == Match.FAIL)) status = "조건 불일치";
+        else if (checks.stream().anyMatch(check -> check.match == Match.UNKNOWN)) status = "추가 확인 필요";
+        return new SampleRecommendation(key, category, title, status, checks.stream().map(Check::reason).toList());
     }
 
     private static Check checkAge(ChatAgeProfile.View age) {

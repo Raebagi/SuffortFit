@@ -102,9 +102,26 @@ byId("interest-edit").onsubmit = async event => {
 async function refreshProfile() {
     const profile = await (await request("/chat/" + id + "/profile-summary")).json();
     for (const box of interestBoxes) box.checked = profile.interests.includes(box.value);
-    const [sample] = profile.matchingSamples;
+    const sample = profile.matchingSamples.find(item => item.programKey === "rent");
+    const workshop = profile.matchingSamples.find(item => item.programKey === "career-workshop");
+    const employment = byId("employment-sample");
+    employment.hidden = !workshop;
+    employment.replaceChildren();
+    if (workshop) {
+        const title = document.createElement("strong");
+        title.textContent = workshop.title + " · 가상 공고";
+        const status = document.createElement("p");
+        status.textContent = workshop.status;
+        const reasons = document.createElement("ul");
+        for (const reason of workshop.reasons) {
+            const item = document.createElement("li");
+            item.textContent = reason;
+            reasons.append(item);
+        }
+        employment.append(title, status, reasons);
+    }
     byId("housing-sample").hidden = !sample;
-    byId("sample-empty").hidden = Boolean(sample);
+    byId("sample-empty").hidden = profile.matchingSamples.length > 0;
     if (!sample) byId("checklist").open = false;
     byId("sample-status").textContent = sample?.status ?? "";
     byId("sample-reasons").replaceChildren(...(sample?.reasons ?? []).map(reason => {
