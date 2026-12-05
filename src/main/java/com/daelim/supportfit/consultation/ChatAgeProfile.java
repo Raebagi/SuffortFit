@@ -61,6 +61,13 @@ class ChatAgeProfile {
     record Housing(String state, String value) {}
     record Summary(View age, Housing housing, java.util.List<InterestProfile.Field> interests) {
         public SampleRecommendation getSampleRecommendation() { return SampleRecommendation.evaluate(this); }
+
+        public java.util.List<SampleRecommendation> getMatchingSamples() {
+            if (interests.isEmpty() || interests.contains(InterestProfile.Field.HOUSING)) {
+                return java.util.List.of(getSampleRecommendation());
+            }
+            return java.util.List.of();
+        }
     }
 
     private View view(ConsultationSession session) {
