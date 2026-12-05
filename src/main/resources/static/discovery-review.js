@@ -81,6 +81,19 @@ function publicationForm(candidate) {
     select("region","거주 지역 조건",[["ANSAN","안산시 한정"],["OTHER","안산시 한정 조건 없음"]]);
     field("eligibility","원문에서 확인한 지원 조건",document.createElement("textarea")).maxLength = 2000;
     field("instructions","원문에서 확인한 신청 방법",document.createElement("textarea")).maxLength = 2000;
+    const housing = document.createElement("fieldset");
+    const legend = document.createElement("legend");
+    legend.textContent = "원문에 명시된 거주 형태 조건 (해당 유형 모두 선택, 제한이 없거나 불분명하면 비워두세요)";
+    housing.append(legend);
+    for (const [value, title] of Object.entries({MONTHLY_RENT:"월세", JEONSE:"전세", OWNED:"자가", OTHER:"그 외 거주 형태"})) {
+        const label = document.createElement("label");
+        const input = document.createElement("input");
+        input.type = "checkbox";
+        input.value = value;
+        label.append(input,title);
+        housing.append(label);
+    }
+    editor.append(housing);
     const documents = field("documents","원문에서 확인한 준비 서류 (선택, 한 줄에 하나씩 · 해당 조건 포함)",document.createElement("textarea"));
     documents.required = false;
     documents.oninput = () => {
@@ -125,6 +138,7 @@ function publicationForm(candidate) {
         event.preventDefault();
         const values = Object.fromEntries(new FormData(editor));
         const {region, documents:documentText, ...fields} = values;
+        fields.allowedHousing = Array.from(housing.querySelectorAll("input:checked"), input => input.value);
         fields.documents = documentText.split("\n").map(line => line.trim()).filter(Boolean);
         submit.disabled = true;
         try {

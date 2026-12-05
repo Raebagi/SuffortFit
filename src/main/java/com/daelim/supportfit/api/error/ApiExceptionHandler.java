@@ -19,6 +19,21 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
+    @ExceptionHandler(com.daelim.supportfit.consultation.DataUnavailableException.class)
+    @ResponseStatus(HttpStatus.SERVICE_UNAVAILABLE)
+    public ApiErrorResponse unavailableData() {
+        return new ApiErrorResponse(new ApiErrorResponse.ErrorBody("DATA_UNAVAILABLE",
+                "공식 출처에 연결할 수 없습니다. 잠시 후 다시 확인해주세요.", List.of(), UUID.randomUUID().toString()));
+    }
+
+    @ExceptionHandler(RateLimitExceeded.class)
+    public ResponseEntity<ApiErrorResponse> limited(RateLimitExceeded exception) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header("Retry-After", Long.toString(exception.retryAfter()))
+                .body(new ApiErrorResponse(new ApiErrorResponse.ErrorBody("RATE_LIMITED",
+                        "잠시 후 다시 시도해주세요.", List.of(), UUID.randomUUID().toString())));
+    }
+
     @ExceptionHandler(ConsentRequiredException.class)
     @ResponseStatus(HttpStatus.UNPROCESSABLE_CONTENT)
     public ApiErrorResponse consentRequired() {

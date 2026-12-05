@@ -19,6 +19,15 @@ public class OfficialNoticeCatalog {
 
 
 
+    public boolean allEnabledSourcesFailed() {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                select count(*) > 0 and count(*) = count(case when last_status='FAILED' then 1 end)
+                from (select (select r.status from ingestion_run r where r.source_id=s.id
+                       and r.finished_at is not null order by r.finished_at desc,r.id desc fetch first 1 row only) last_status
+                      from data_source s where s.enabled) statuses
+                """, Boolean.class));
+    }
+
     public List<Notice> notices() {
         return notices(false);
     }

@@ -10,19 +10,25 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/chat/{session}/versions/{version}/documents")
+@RequestMapping("/chat/{session}")
 class DocumentPreparationController {
+    @GetMapping("/prepared-notices")
+    ResponseEntity<List<DocumentPreparation.Summary>> overview(@PathVariable UUID session,
+            @CookieValue(value="supportfit_chat", defaultValue="") String token) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(preparation.overview(session, token));
+    }
+
     record Change(@NotNull Boolean prepared, @NotNull @PositiveOrZero Integer revision) {}
     private final DocumentPreparation preparation;
     DocumentPreparationController(DocumentPreparation preparation) { this.preparation = preparation; }
 
-    @GetMapping
+    @GetMapping("/versions/{version}/documents")
     ResponseEntity<List<DocumentPreparation.Item>> read(@PathVariable UUID session, @PathVariable UUID version,
             @CookieValue(value="supportfit_chat", defaultValue="") String token) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(preparation.read(session, token, version));
     }
 
-    @PutMapping(value="/{document}", consumes="application/json")
+    @PutMapping(value="/versions/{version}/documents/{document}", consumes="application/json")
     List<DocumentPreparation.Item> update(@PathVariable UUID session, @PathVariable UUID version, @PathVariable UUID document,
             @CookieValue(value="supportfit_chat", defaultValue="") String token, @Valid @RequestBody Change change) {
         return preparation.update(session, token, version, document, change.prepared(), change.revision());

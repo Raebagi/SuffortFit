@@ -243,3 +243,9 @@ CREATE TABLE document_preparation (
     revision integer NOT NULL CHECK (revision > 0),
     PRIMARY KEY(session_id, document_id)
 );
+
+CREATE TABLE chat_send_window (
+    session_id uuid PRIMARY KEY REFERENCES consultation_session(id) ON DELETE CASCADE,
+    started_at timestamp with time zone NOT NULL,
+    sends integer NOT NULL CHECK (sends > 0)
+);

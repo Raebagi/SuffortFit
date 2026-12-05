@@ -20,9 +20,11 @@ class ChatTurnService {
     private final ChatAgeProfile ageProfile;
     private final JdbcTemplate jdbc;
     private final InterestProfile interests;
+    private final ChatSendLimit sendLimit;
 
     ChatTurnService(ConsultationSessionService sessions, ChatMessages messages, LocalFollowUp assistant,
-            EntityManager entities, ChatAgeProfile ageProfile, JdbcTemplate jdbc, InterestProfile interests) {
+            EntityManager entities, ChatAgeProfile ageProfile, JdbcTemplate jdbc, InterestProfile interests, ChatSendLimit sendLimit) {
+        this.sendLimit = sendLimit;
         this.interests = interests;
         this.sessions = sessions;
         this.messages = messages;
@@ -50,11 +52,14 @@ class ChatTurnService {
             var previous = replay(id, key, content, respondingTo);
             if (previous != null) return previous;
         }
+        sendLimit.reserve(id, Instant.now());
         var history = messages.findBySessionOrderByCreatedAtAscIdAsc(session);
+        boolean housingAnswered = Boolean.TRUE.equals(jdbc.queryForObject(
+                "select exists(select 1 from profile_fact where session_id=? and field_key='housingType')",Boolean.class,id));
         HousingAnswer housing = null;
         if (respondingTo != null) {
             var last = history.isEmpty() ? null : history.get(history.size() - 1);
-            if (last == null || !last.getId().equals(respondingTo) || HousingAnswer.choices(last).isEmpty()) {
+            if (housingAnswered || last == null || !last.getId().equals(respondingTo) || HousingAnswer.choices(last).isEmpty()) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "질문 상태가 변경되었습니다.");
             }
             housing = HousingAnswer.parse(content);
@@ -65,7 +70,7 @@ class ChatTurnService {
             if (!time.isAfter(previous)) time = previous.plus(1, ChronoUnit.MICROS);
         }
         var user = ConsultationMessage.userInput(session, content, time);
-        var reply = ConsultationMessage.reply(session, assistant.next(history, content, !interests.read(id).isEmpty()), time.plus(1, ChronoUnit.MICROS));
+        var reply = ConsultationMessage.reply(session, assistant.next(history, content, !interests.read(id).isEmpty(), housingAnswered), time.plus(1, ChronoUnit.MICROS));
         user.markProcessed();
         var savedUser = messages.saveAndFlush(user);
         ageProfile.propose(session, savedUser);

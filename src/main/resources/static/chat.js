@@ -14,6 +14,10 @@ function noticeDetails(versionId, sessionId = null) {
         content.textContent = "공고 내용을 불러오는 중입니다.";
         try {
             const response = await fetch("/api/v1/official-notices/versions/" + encodeURIComponent(versionId));
+            if (response.status === 429) {
+                content.textContent = response.headers.get("Retry-After") + "초 후 다시 열어주세요.";
+                return;
+            }
             if (!response.ok) throw new Error();
             const detail = await response.json();
             content.replaceChildren(...detail.evidence.map(text => {
@@ -81,6 +85,7 @@ async function showDocumentProgress(content, sessionId, versionId) {
                     const response = await fetch(path + "/" + item.id, {...options, method:"PUT"});
                     if (!response.ok) throw new Error();
                     render(await response.json());
+                    if (id === sessionId && byId("prepared-panel").open) await loadPreparedNotices();
                 } catch {
                     try {
                         await load();
@@ -105,11 +110,19 @@ async function loadNotices() {
     const sessionId = id;
     try {
         const response = await fetch(sessionId ? "/chat/" + sessionId + "/official-matches" : "/api/v1/official-notices", {cache:"no-store"});
+        if (response.status === 429 && sequence === noticeRequest && sessionId === id) {
+            panel.textContent = response.headers.get("Retry-After") + "초 후 다시 열어주세요.";
+            return;
+        }
+        if (response.status === 503 && sequence === noticeRequest && sessionId === id) {
+            panel.textContent = "공식 출처 장애로 공고를 조회할 수 없습니다. 잠시 후 다시 확인해주세요.";
+            return;
+        }
         if (!response.ok) throw new Error();
         const data = await response.json();
         if (sequence !== noticeRequest || sessionId !== id) return;
         const notices = sessionId ? data.candidates : data.map(notice => ({notice}));
-        panel.replaceChildren(...notices.map(({notice, assessment, reasons, guided, interview}) => {
+        panel.replaceChildren(...notices.map(({notice, assessment, reasons, guided, interview, askHousing}) => {
             const article = document.createElement("article");
             const link = document.createElement("a");
             link.href = notice.officialUrl;
@@ -143,6 +156,16 @@ async function loadNotices() {
                 check.textContent = "신청 기간 자동 확인 " + new Date(notice.periodCheckedAt)
                     .toLocaleString("ko-KR", {timeZone:"Asia/Seoul"}) + " (한국시간)";
                 article.append(check);
+            }
+            if (askHousing) {
+                const button = document.createElement("button");
+                button.textContent = "이 공고의 거주 형태 조건 확인";
+                button.onclick = () => {
+                    byId("profile-summary").open = true;
+                    byId("housing-edit").hidden = false;
+                    byId("housing-choice").focus();
+                };
+                article.append(button);
             }
             article.append(noticeDetails(notice.versionId, sessionId));
             if (sessionId && interview) {
@@ -324,6 +347,7 @@ async function refreshProfile() {
     byId("summary-age").textContent = describeAge(profile.age);
     const housing = profile.housing;
     byId("housing-edit").hidden = !housing;
+    if (housing) byId("housing-choices")?.remove();
     byId("housing-choice").value = housing?.value ?? housing?.state ?? "";
     byId("summary-housing").textContent = housing?.state === "CONFIRMED"
         ? housingNames[housing.value] + " · 확인됨" : missingText[housing?.state] ?? "아직 입력하지 않았습니다.";
@@ -349,6 +373,9 @@ const dateFormat = new Intl.DateTimeFormat("ko-KR", {dateStyle:"long"});
 
 function showChat(active) {
     byId("official-heading").textContent = active ? "내 상담 정보로 찾은 공식 공고" : "공식 공고 확인";
+    byId("prepared-panel").hidden = !active;
+    byId("prepared-panel").open = false;
+    byId("prepared-list").replaceChildren();
     byId("review-history").hidden = !active;
     byId("review-history").open = false;
     byId("review-records").replaceChildren();
@@ -383,6 +410,10 @@ function reset() {
 async function request(path, options = {}) {
     const response = await fetch(path, {cache:"no-store", ...options});
     if (!response.ok) {
+        if (response.status === 429) {
+            const seconds = Number(response.headers.get("Retry-After"));
+            throw new Error(seconds > 0 ? seconds + "초 후 메시지를 다시 보내주세요." : "잠시 후 다시 보내주세요.");
+        }
         if (response.status === 401 || response.status === 404) {
             reset();
             throw new Error("상담이 종료됐습니다. 새 대화를 시작해주세요.");
@@ -478,7 +509,7 @@ async function sendMessage(content, respondingTo) {
         await refreshProfile();
     } catch (error) {
         report(error);
-        if (pendingTurn) byId("notice").textContent = "전송 결과를 확인하지 못했습니다. 같은 메시지나 선택지를 다시 보내세요.";
+        if (pendingTurn && error instanceof TypeError) byId("notice").textContent = "전송 결과를 확인하지 못했습니다. 같은 메시지나 선택지를 다시 보내세요.";
     } finally {
         sending = input.readOnly = false;
         byId("erase").disabled = byId("send").disabled = false;
@@ -572,3 +603,33 @@ function interviewQuestions(sessionId, review) {
     }
     return section;
 }
+
+let preparedRequest = 0;
+async function loadPreparedNotices() {
+    const sessionId = id;
+    const sequence = ++preparedRequest;
+    const list = byId("prepared-list");
+    if (!sessionId || !byId("prepared-panel").open) return;
+    try {
+        const response = await request("/chat/" + sessionId + "/prepared-notices");
+        const notices = await response.json();
+        if (sequence !== preparedRequest || id !== sessionId) return;
+        list.replaceChildren(...notices.map(notice => {
+            const article = document.createElement("article");
+            const link = document.createElement("a");
+            link.href = notice.officialUrl;
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            link.textContent = notice.title + " · 원문 보기";
+            const progress = document.createElement("p");
+            progress.textContent = notice.prepared + " / " + notice.total + "개 서류 준비 완료"
+                    + (notice.current ? "" : " · 이전 버전");
+            article.append(link, progress, noticeDetails(notice.versionId));
+            return article;
+        }));
+        if (!notices.length) list.textContent = "공고 상세에서 준비한 서류를 체크하면 여기에 표시됩니다.";
+    } catch {
+        if (sequence === preparedRequest && id === sessionId) list.textContent = "목록을 불러오지 못했습니다. 접었다가 다시 열어주세요.";
+    }
+}
+byId("prepared-panel").ontoggle = loadPreparedNotices;
