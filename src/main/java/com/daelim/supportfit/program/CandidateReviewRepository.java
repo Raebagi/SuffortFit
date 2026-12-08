@@ -10,7 +10,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Repository
 class CandidateReviewRepository {
-    enum State { PENDING, SELECTED, EXCLUDED }
+    enum State { PENDING, SELECTED, EXCLUDED, PUBLISHED }
     record Candidate(UUID source, String externalId, String title, String officialUrl,
                      OffsetDateTime lastSeenAt, int revision) {}
     private final JdbcTemplate jdbc;
@@ -25,6 +25,7 @@ class CandidateReviewRepository {
     }
 
     void update(UUID source, String externalId, int revision, State state) {
+        if (state == State.PUBLISHED) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         int updated = jdbc.update("""
                 update notice_discovery_candidate set review_state=?,revision=revision+1
                 where source_id=? and external_id=? and revision=?
