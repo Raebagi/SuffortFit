@@ -3,7 +3,7 @@ const state = document.querySelector("#state");
 const key = document.querySelector("#key");
 const results = document.querySelector("#results");
 const statusText = document.querySelector("#status");
-const names = {PENDING:"미검토", SELECTED:"상세 검토 대상", EXCLUDED:"제외"};
+const names = {PENDING:"미검토", SELECTED:"상세 검토 대상", EXCLUDED:"제외", PUBLISHED:"게시 완료"};
 let generation = 0;
 
 async function request(options = {}, suffix = "") {
@@ -24,7 +24,7 @@ function render(candidate) {
     link.rel = "noopener noreferrer";
     item.append(link);
     for (const [value, label] of Object.entries(names)) {
-        if (value === state.value) continue;
+        if (value === state.value || value === "PUBLISHED") continue;
         const button = document.createElement("button");
         button.textContent = label + "(으)로 이동";
         button.onclick = async () => {

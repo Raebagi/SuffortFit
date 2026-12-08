@@ -55,6 +55,30 @@ class AnsanDiscoveryTests {
         }
     }
 
+    @Test void republishesChangedContentOnlyAfterReviewAndPreservesEarlierVersion() {
+        var initial = new AnsanDiscovery.Candidate("9876000", "초기 공고");
+        repository.save(UUID.randomUUID(), java.util.List.of(initial), Instant.now());
+        UUID first = publishCandidate(reviews.list(CandidateReviewRepository.State.PENDING).get(0), "방문 신청");
+        repository.save(UUID.randomUUID(), java.util.List.of(initial), Instant.now());
+        var published = reviews.list(CandidateReviewRepository.State.PUBLISHED).get(0);
+        assertThat(publishCandidate(published, "방문 신청")).isEqualTo(first);
+        repository.save(UUID.randomUUID(), java.util.List.of(new AnsanDiscovery.Candidate(initial.number(),"변경 공고")), Instant.now());
+        assertThat(notices.notices()).extracting(OfficialNoticeCatalog.Notice::versionId).contains(first);
+        var changed = reviews.list(CandidateReviewRepository.State.PENDING).get(0);
+        UUID second = publishCandidate(changed, "온라인 신청");
+        assertThat(second).isNotEqualTo(first);
+        assertThat(notices.notices()).extracting(OfficialNoticeCatalog.Notice::versionId).contains(second).doesNotContain(first);
+        assertThat(notices.detail(first).title()).isEqualTo("초기 공고");
+        assertThat(notices.detail(second).title()).isEqualTo("변경 공고");
+        assertThat(jdbc.queryForObject("select version_number from program_version where id=?", Integer.class, second)).isEqualTo(2);
+    }
+
+    private UUID publishCandidate(CandidateReviewRepository.Candidate candidate, String instructions) {
+        reviews.update(candidate.source(),candidate.externalId(),candidate.revision(),CandidateReviewRepository.State.SELECTED);
+        return publication.publish(new ReviewedPublication.Review(candidate.source(),candidate.externalId(),candidate.revision()+1,
+                "검토 기관", ReviewedPublication.Category.HOUSING,true,"검수한 조건",instructions,null,null,null,null,null,null,null));
+    }
+
     @Test void preservesDecisionsAcrossCollectionAndReopensChangedTitles() {
         var rows = java.util.List.of(new AnsanDiscovery.Candidate("7654321","지원 공고"));
         repository.save(UUID.randomUUID(), rows, Instant.now());
