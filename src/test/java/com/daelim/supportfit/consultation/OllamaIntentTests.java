@@ -26,7 +26,13 @@ class OllamaIntentTests {
         server.start();
         try {
             var endpoint = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/api/chat");
-            var followUp = new LocalFollowUp(new OllamaIntent(json,"test-local",endpoint));
+            var intent = new OllamaIntent(json,"test-local",endpoint);
+            for (String sensitive : List.of("연락은 test@example.invalid 로 주세요", "010-0000-0000 입니다",
+                    "９００１０１－１００００００", "계좌는 따로 드릴게요", "저는 가나람입니다. 방값이 걱정돼요")) {
+                assertThat(intent.classify(sensitive)).isEqualTo(OllamaIntent.Topic.OTHER);
+                assertThat(received.get()).isNull();
+            }
+            var followUp = new LocalFollowUp(intent);
             String input = "매달 방값을 내기가 힘들어요";
             assertThat(followUp.next(List.of(),input,false,false)).isEqualTo(LocalFollowUp.RENT);
             var payload = json.readTree(received.get());
