@@ -9,6 +9,31 @@ import static org.assertj.core.api.Assertions.*;
 @SpringBootTest(properties = "supportfit.privacy-version=test")
 class ChatAgeProfileTests {
     @Test
+    void concurrentAgeChangesAtOneVersionCommitExactlyOnce() throws Exception {
+        var session = sessions.create(true, "test");
+        var workers = java.util.concurrent.Executors.newFixedThreadPool(2);
+        var ready = new java.util.concurrent.CyclicBarrier(2);
+        try {
+            java.util.concurrent.Callable<Integer> save = () -> {
+                ready.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                try {
+                    profile.review(session.sessionId(), session.sessionToken(), new ChatAgeProfile.Review(1, 25, null, null));
+                    return 200;
+                } catch (ResponseStatusException conflict) {
+                    return conflict.getStatusCode().value();
+                }
+            };
+            var first = workers.submit(save);
+            var second = workers.submit(save);
+            assertThat(java.util.List.of(first.get(10, java.util.concurrent.TimeUnit.SECONDS),
+                    second.get(10, java.util.concurrent.TimeUnit.SECONDS))).containsExactlyInAnyOrder(200,409);
+            assertThat(profile.get(session.sessionId(), session.sessionToken()).profileVersion()).isEqualTo(2);
+        } finally {
+            workers.shutdownNow();
+            sessions.delete(session.sessionId(), session.sessionToken());
+        }
+    }
+    @Test
     void directlyProvidedAgeCanBeSkippedAndEnteredAgain() {
         var session = sessions.create(true, "test");
         var id = session.sessionId();
