@@ -8,6 +8,8 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
+import java.text.Normalizer;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -16,6 +18,9 @@ import tools.jackson.databind.ObjectMapper;
 
 @Component
 class OllamaIntent {
+    private static final Pattern IDENTIFYING_INPUT = Pattern.compile(
+            "@|(?:[0-9][\\s().-]*){7}|주민\\s*(?:등록)?\\s*번호|계좌|연락처|전화\\s*번호|이메일|성명|이름|비밀번호|인증\\s*번호"
+            + "|(?:저는|제가|나는|전)\\s+[가-힣]{2,4}(?:입니다|이라고|라고|이에요|예요)");
     enum Topic { HOUSING, EMPLOYMENT, OTHER }
     private final String model;
     private final URI endpoint;
@@ -35,7 +40,9 @@ class OllamaIntent {
     }
 
     Topic classify(String input) {
-        if (model.isBlank()) return Topic.OTHER;
+        if (model.isBlank() || IDENTIFYING_INPUT.matcher(Normalizer.normalize(input, Normalizer.Form.NFKC)).find()) {
+            return Topic.OTHER;
+        }
         var schema = Map.of("type","object","properties",Map.of("topic",Map.of("type","string",
                 "enum",List.of("HOUSING","EMPLOYMENT","OTHER"))),"required",List.of("topic"),"additionalProperties",false);
         var messages = List.of(Map.of("role","system","content",
