@@ -451,10 +451,33 @@ byId("region-confirm").onsubmit = event => {
     event.preventDefault();
     if (event.submitter) return saveRegion(event.submitter.value);
 };
+let expiryTimer;
+let expiryDeadline;
+function expireChatIfDue() {
+    if (!id || !expiryDeadline || Date.now() < expiryDeadline) return;
+    reset();
+    byId("notice").textContent = "상담 보관 시간이 만료됐습니다. 새 상담을 시작해주세요.";
+}
+document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) expireChatIfDue();
+});
+window.addEventListener("pageshow", expireChatIfDue);
+function scheduleChatExpiry(expiresAt, serverDate) {
+    clearTimeout(expiryTimer);
+    const until = Date.parse(expiresAt);
+    if (!Number.isFinite(until)) { expiryDeadline = null; return; }
+    const now = Date.parse(serverDate);
+    // HTTP Date is rounded to seconds. Allow the remainder of that second.
+    const delay = Math.max(0, Number.isFinite(now) ? until - now + 1000 : until - Date.now());
+    expiryDeadline = Date.now() + delay;
+    expiryTimer = setTimeout(expireChatIfDue, delay);
+}
 async function refreshProfile() {
     const sessionId = id;
-    const profile = await (await request("/chat/" + sessionId + "/profile-summary")).json();
+    const response = await request("/chat/" + sessionId + "/profile-summary");
+    const profile = await response.json();
     if (id !== sessionId) return;
+    scheduleChatExpiry(profile.expiresAt, response.headers.get("Date"));
     const expiry = byId("session-expiry");
     expiry.dateTime = profile.expiresAt ?? "";
     expiry.textContent = profile.expiresAt
@@ -558,6 +581,10 @@ function showChat(active) {
     byId("consent").hidden = active;
 }
 function reset() {
+    clearTimeout(expiryTimer);
+    expiryDeadline = null;
+    byId("pending-content").textContent = "";
+    byId("turn-progress").hidden = true;
     clearNoticeFilters();
     byId("period-empty").hidden = true;
     byId("session-expiry").removeAttribute("datetime");
@@ -586,6 +613,7 @@ function reset() {
     showChat(false);
 }
 async function request(path, options = {}) {
+    const sessionId = id;
     const response = await fetch(path, {cache:"no-store", ...options});
     if (!response.ok) {
         if (response.status === 504) throw new Error("응답 시간이 초과됐어요. 같은 메시지를 다시 보내주세요.");
@@ -594,7 +622,7 @@ async function request(path, options = {}) {
             throw new Error(seconds > 0 ? seconds + "초 후 메시지를 다시 보내주세요." : "잠시 후 다시 보내주세요.");
         }
         if (response.status === 401 || response.status === 404) {
-            reset();
+            if (id === sessionId) reset();
             throw new Error("상담이 종료됐습니다. 새 대화를 시작해주세요.");
         }
         throw new Error("요청 결과를 확인할 수 없어요. 새로고침해 대화 기록을 확인해주세요.");
@@ -676,6 +704,7 @@ byId("composer").onsubmit = async event => {
     await sendMessage(byId("message").value, null);
 };
 async function sendMessage(content, respondingTo) {
+    const sessionId = id;
     const input = byId("message");
     if (sending || !content.trim()) return;
     sending = true;
@@ -692,6 +721,7 @@ async function sendMessage(content, respondingTo) {
         const options = jsonPost({content, respondingTo});
         options.headers["Idempotency-Key"] = pendingTurn.key;
         const turn = await (await request("/chat/" + id + "/messages", options)).json();
+        if (id !== sessionId) return;
         pendingTurn = null;
         progress.hidden = true;
         append(turn);
