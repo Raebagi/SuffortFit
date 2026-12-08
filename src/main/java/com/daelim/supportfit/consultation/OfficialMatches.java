@@ -50,7 +50,9 @@ class OfficialMatches {
                     }
                     var result = RentNoticeReview.evaluate(profile.age(), saved.answers());
                     return new Candidate(n, result.status(), result.reasons(), true, null, false);
-                }).toList();
+                }).sorted(java.util.Comparator.comparing((Candidate item) -> "조건 불일치".equals(item.assessment()))
+                        .thenComparing(item -> item.notice().recruitmentStatus() == OfficialNoticeCatalog.RecruitmentStatus.CLOSED))
+                .toList();
         boolean noReviewedData = notices.isEmpty() && (!outsideAnsan || catalog.notices().isEmpty());
         if (noReviewedData && catalog.allEnabledSourcesFailed()) throw new DataUnavailableException();
         String state = noReviewedData ? "NO_DATA" : candidates.isEmpty() ? "NO_MATCH" : "RESULTS";

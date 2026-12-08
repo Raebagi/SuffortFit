@@ -272,9 +272,17 @@ async function loadNotices() {
             source.textContent = notice.agency + " · 원문 확인 " + new Date(notice.verifiedAt).toLocaleString("ko-KR", {timeZone:"Asia/Seoul"}) + " (한국시간)";
             article.append(link, period, source);
             if (assessment) {
-                const evaluation = document.createElement("p");
+                const evaluation = document.createElement("div");
                 evaluation.className = "personal-assessment";
-                evaluation.textContent = [assessment, ...reasons].join(" · ");
+                const status = document.createElement("strong");
+                status.textContent = assessment;
+                const reasonList = document.createElement("ul");
+                for (const reason of reasons) {
+                    const item = document.createElement("li");
+                    item.textContent = reason;
+                    reasonList.append(item);
+                }
+                evaluation.append(status, reasonList);
                 article.append(evaluation);
             }
             if (warning) {
@@ -368,23 +376,17 @@ function bindChecklist(panel, program) {
 const resetRent = bindChecklist(byId('checklist'), 'rent');
 const resetWorkshop = bindChecklist(byId('workshop-checklist'), 'career-workshop');
 let ageVersion = 0;
-function toggleAgeDate() {
-    const enabled = byId("age-basis").value === "INTERNATIONAL";
-    byId("age-date-group").hidden = !enabled;
-    byId("age-date").required = enabled;
-    if (!enabled) byId("age-date").value = "";
-}
-byId("age-basis").onchange = toggleAgeDate;
+let displayedProfileMatches = null;
 function renderAge(view) {
     ageVersion = view.profileVersion;
     byId("age-review").hidden = view.state !== "PROPOSED";
-    byId("age-years").value = view.years ?? "";
-    byId("age-basis").value = view.ageBasis ?? "";
-    toggleAgeDate();
-    byId("age-date").value = view.ageAsOf ?? "";
-    byId("age-label").textContent = view.state === "PROPOSED" ? "대화에서 읽은 나이가 맞나요?" : "나이";
+    const currentYear = Number(new Intl.DateTimeFormat("en", {year:"numeric", timeZone:"Asia/Seoul"}).format(new Date()));
+    byId("age-years").min = currentYear - 120;
+    byId("age-years").max = currentYear;
+    byId("age-years").value = view.birthYear ?? "";
 }
 byId("edit-age").onclick = () => {
+    byId("official-panel").open = false;
     byId("age-review").hidden = false;
     byId("age-years").focus();
 };
@@ -409,6 +411,11 @@ byId("housing-edit").onsubmit = async event => {
     } finally { button.disabled = false; }
 };
 function describeAge(age) {
+    if (age.birthYear != null) {
+        const year = Number(byId("age-years").max);
+        const turns = year - age.birthYear;
+        return age.birthYear + "년생 · 올해 만 " + turns + "세가 됩니다.";
+    }
     if (!age.state) return "아직 입력하지 않았습니다.";
     if (missingText[age.state]) return missingText[age.state];
     if (age.state === "PROPOSED") return age.years + "세 · 사용자 확인 필요";
@@ -485,10 +492,21 @@ async function refreshProfile() {
         : "확인 필요";
     renderAge(profile.age);
     byId("region-choice").value = profile.region?.region ?? "";
-    byId("show-matches").hidden = profile.region?.state !== "CONFIRMED";
+    byId("show-matches").hidden = !["CONFIRMED", "SKIPPED"].includes(profile.region?.state);
     const regionPrompt = byId("region-confirm");
     const revealRegion = regionPrompt.hidden && profile.region?.state === "PROPOSED";
-    regionPrompt.hidden = profile.region?.state !== "PROPOSED";
+    regionPrompt.hidden = ["CONFIRMED", "SKIPPED"].includes(profile.region?.state);
+    const ageReviewed = ["CONFIRMED", "SKIPPED"].includes(profile.age.state);
+    byId("age-review").hidden = !regionPrompt.hidden || ageReviewed;
+    const step = !regionPrompt.hidden ? 0 : ageReviewed ? 2 : 1;
+    document.querySelectorAll(".journey li").forEach((item, index) => {
+        if (index === step) item.setAttribute("aria-current", "step");
+        else item.removeAttribute("aria-current");
+    });
+    if (regionPrompt.hidden && ageReviewed && displayedProfileMatches !== sessionId) {
+        displayedProfileMatches = sessionId;
+        byId("show-matches").click();
+    }
     if (revealRegion) byId("thread").scrollTop = byId("thread").scrollHeight;
     byId("region-state").textContent = {PROPOSED:"대화에서 안산시를 읽었습니다. 거주 지역이 맞나요?", CONFIRMED:"확인됨", SKIPPED:"건너뜀"}[profile.region?.state] ?? "";
     for (const box of interestBoxes) box.checked = profile.interests.includes(box.value);
@@ -532,15 +550,13 @@ async function refreshProfile() {
     byId("summary-housing").textContent = housing?.state === "CONFIRMED"
         ? housingNames[housing.value] + " · 확인됨" : missingText[housing?.state] ?? "아직 입력하지 않았습니다.";
 }
-async function reviewAge(years) {
+async function reviewAge(birthYear) {
     try {
-        const ageBasis = years === null ? null : byId("age-basis").value || null;
-        const ageAsOf = ageBasis === "INTERNATIONAL" ? byId("age-date").value : null;
-        const options = jsonPost({expectedProfileVersion:ageVersion, years, ageBasis, ageAsOf});
+        const options = jsonPost({expectedProfileVersion:ageVersion, birthYear});
         options.method = "PATCH";
         await request("/chat/" + id + "/age", options);
         await refreshProfile();
-        byId("notice").textContent = years === null ? "나이 확인을 건너뛰었습니다." : "선택한 나이 정보를 저장했습니다.";
+        byId("notice").textContent = birthYear === null ? "나이 확인을 건너뛰었습니다." : "선택한 나이 정보를 저장했습니다.";
     } catch (error) { report(error); }
 }
 byId("age-review").onsubmit = event => {
@@ -552,7 +568,6 @@ const timeFormat = new Intl.DateTimeFormat("ko-KR", {hour:"numeric", minute:"2-d
 const dateFormat = new Intl.DateTimeFormat("ko-KR", {dateStyle:"long"});
 
 byId("show-matches").onclick = () => {
-    byId("tools-toggle").setAttribute("aria-expanded", "true");
     byId("official-panel").open = true;
     const heading = byId("official-heading");
     heading.focus({preventScroll:true});
@@ -573,7 +588,7 @@ function showChat(active) {
     byId("review-history").hidden = !active;
     byId("review-history").open = false;
     byId("review-records").replaceChildren();
-    byId("official-panel").open = active;
+    byId("official-panel").open = false;
     byId("official-notices").replaceChildren();
     byId("profile-summary").hidden = !active;
     byId("composer").hidden = !active;
@@ -704,6 +719,7 @@ byId("composer").onsubmit = async event => {
     await sendMessage(byId("message").value, null);
 };
 async function sendMessage(content, respondingTo) {
+    byId("official-panel").open = false;
     const sessionId = id;
     const input = byId("message");
     if (sending || !content.trim()) return;

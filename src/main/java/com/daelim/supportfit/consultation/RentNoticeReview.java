@@ -12,7 +12,9 @@ final class RentNoticeReview {
     static Result evaluate(ChatAgeProfile.View age, Answers input) {
         var reasons = new ArrayList<String>();
         Boolean yearMatches = null;
-        if (input.birthYear() != null) {
+        if (age != null && age.birthYear() != null && "CONFIRMED".equals(age.state())) {
+            yearMatches = eligibleYear(age.birthYear());
+        } else if (input.birthYear() != null) {
             yearMatches = eligibleYear(input.birthYear());
         } else if ("CONFIRMED".equals(age.state()) && age.ageBasis() == ChatAgeProfile.Basis.INTERNATIONAL
                 && age.years() != null && age.ageAsOf() != null) {

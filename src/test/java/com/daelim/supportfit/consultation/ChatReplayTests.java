@@ -11,6 +11,8 @@ import static org.assertj.core.api.Assertions.*;
 
 @SpringBootTest(properties = {"supportfit.privacy-version=test","supportfit.chat.max-sends-per-minute=2"})
 class ChatReplayTests {
+    @Autowired RegionProfile regions;
+    @Autowired ChatAgeProfile onboardingAge;
     @Autowired ChatTurnService turns;
     @Autowired ConsultationSessionService sessions;
     @Autowired JdbcTemplate jdbc;
@@ -20,6 +22,8 @@ class ChatReplayTests {
     void timeoutResumesTheSavedMessageAndReplaysItsReply() {
         var session = sessions.create(true, "test");
         var id = session.sessionId();
+        regions.update(id, session.sessionToken(), session.profileVersion(), RegionProfile.Region.ANSAN);
+        onboardingAge.review(id, session.sessionToken(), new ChatAgeProfile.Review(session.profileVersion() + 1, null, null, null));
         var token = session.sessionToken();
         var key = UUID.randomUUID();
         String input = "도움이 필요해요";
@@ -39,6 +43,8 @@ class ChatReplayTests {
     void replaysAnswerEvenAfterItsQuestionIsNoLongerCurrent() {
         var session = sessions.create(true, "test");
         var id = session.sessionId();
+        regions.update(id, session.sessionToken(), session.profileVersion(), RegionProfile.Region.ANSAN);
+        onboardingAge.review(id, session.sessionToken(), new ChatAgeProfile.Review(session.profileVersion() + 1, null, null, null));
         var token = session.sessionToken();
         var question = turns.send(id, token, "자취해요").reply().getId();
         var key = UUID.randomUUID();

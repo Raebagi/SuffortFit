@@ -8,6 +8,8 @@ import static org.assertj.core.api.Assertions.*;
 
 @SpringBootTest(properties="supportfit.privacy-version=test")
 class HousingProfileServiceTests {
+    @Autowired RegionProfile regions;
+    @Autowired ChatAgeProfile onboardingAge;
     @Autowired ConsultationSessionService sessions;
     @Autowired ChatTurnService turns;
     @Autowired ChatAgeProfile profiles;
@@ -19,6 +21,8 @@ class HousingProfileServiceTests {
     void cardAnswerSupersedesPendingChatQuestionAndIsNotAskedAgain() {
         var owner = sessions.create(true, "test");
         var id = owner.sessionId();
+        regions.update(id, owner.sessionToken(), owner.profileVersion(), RegionProfile.Region.ANSAN);
+        onboardingAge.review(id, owner.sessionToken(), new ChatAgeProfile.Review(owner.profileVersion() + 1, null, null, null));
         var token = owner.sessionToken();
         var prompt = turns.send(id, token, "월세 지원").reply();
         housing.revise(id, token, profiles.get(id, token).profileVersion(), HousingAnswer.SKIPPED);
@@ -33,6 +37,8 @@ class HousingProfileServiceTests {
     void revisesRecommendationWithoutRewritingHistoryOrPreparation() {
         var owner = sessions.create(true, "test");
         var id = owner.sessionId();
+        regions.update(id, owner.sessionToken(), owner.profileVersion(), RegionProfile.Region.ANSAN);
+        onboardingAge.review(id, owner.sessionToken(), new ChatAgeProfile.Review(owner.profileVersion() + 1, null, null, null));
         var token = owner.sessionToken();
         var prompt = turns.send(id, token, "자취해요").reply();
         var original = turns.send(id, token, "전세", prompt.getId()).user();

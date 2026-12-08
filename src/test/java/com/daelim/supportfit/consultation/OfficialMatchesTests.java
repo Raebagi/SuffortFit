@@ -84,14 +84,15 @@ class OfficialMatchesTests {
         chat.send(id, token, "경기도 안산시에 사는 25살입니다.");
         var profile = profiles.summary(id, token);
         assertThat(profile.region().state()).isEqualTo("PROPOSED");
-        assertThat(matches.get(id, token).getBody().candidates()).hasSize(2);
+        assertThat(matches.get(id, token).getBody().candidates()).hasSize(5);
         regions.update(id, token, profile.age().profileVersion(), RegionProfile.Region.OTHER);
-        assertThat(matches.get(id, token).getBody().state()).isEqualTo("NO_MATCH");
+        assertThat(matches.get(id, token).getBody().candidates()).allMatch(item -> !item.notice().ansanOnly());
         assertThatThrownBy(() -> regions.update(id, token, profile.age().profileVersion(), RegionProfile.Region.ANSAN))
                 .isInstanceOf(ResponseStatusException.class);
         regions.update(id, token, profiles.get(id, token).profileVersion(), RegionProfile.Region.ANSAN);
         interests.update(id, token, profiles.get(id, token).profileVersion(), List.of(InterestProfile.Field.EMPLOYMENT));
-        var candidate = matches.get(id, token).getBody().candidates().get(0);
+        var candidate = matches.get(id, token).getBody().candidates().stream()
+                .filter(item -> item.notice().title().contains("면접복장")).findFirst().orElseThrow();
         assertThat(candidate.notice().title()).contains("면접복장");
         assertThat(candidate.notice().status()).isEqualTo("접수 상태 확인 필요");
         var saved = preparation.set(id, token, "ansan-interview-2026-v1", SampleChecklist.Item.JOB_ID, true, 1);

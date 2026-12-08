@@ -60,6 +60,15 @@ class InterviewGuidance {
         boolean mismatch = false;
         for (Field field : Field.values()) {
             Answer answer = answers.get(field);
+            if (field == Field.AGE && answer == null && age.birthYear() != null) {
+                Boolean eligible = age.matchesBirthYearRange(java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")), 18, 39);
+                if (eligible != null) {
+                    answers.put(field, eligible ? Answer.YES : Answer.NO);
+                    reasons.add("출생연도 기준 만 18~39세 조건 " + (eligible ? "충족" : "불일치"));
+                    mismatch = !eligible;
+                    continue;
+                }
+            }
             if (field == Field.AGE && answer == null && !mismatch && "CONFIRMED".equals(age.state())
                     && age.ageBasis() == ChatAgeProfile.Basis.INTERNATIONAL && age.years() != null
                     && java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).equals(age.ageAsOf())) {
