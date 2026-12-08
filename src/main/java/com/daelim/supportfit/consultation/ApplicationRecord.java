@@ -30,6 +30,8 @@ class ApplicationRecord {
         }
     }
 
+    void preparationChanged() { revision++; }
+
     record View(Status status, int revision) {}
     View view() { return new View(status, revision); }
 }
