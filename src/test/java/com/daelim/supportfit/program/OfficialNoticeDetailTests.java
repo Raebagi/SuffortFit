@@ -18,6 +18,13 @@ class OfficialNoticeDetailTests {
     }
     @Autowired JdbcTemplate jdbc;
 
+    @Test void publicRegionFilterReflectsOnlyTheReviewedRegionRestriction() {
+        var notice = rentNotice();
+        assertThat(notice.ansanOnly()).isTrue();
+        jdbc.update("delete from program_region where program_version_id=?", notice.versionId());
+        assertThat(rentNotice().ansanOnly()).isFalse();
+    }
+
     @Test
     void recruitmentFilterUsesVerifiedPeriodAndKeepsUncertainNoticesSeparate() {
         var version = rentNotice().versionId();

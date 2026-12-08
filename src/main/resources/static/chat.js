@@ -191,12 +191,14 @@ let noticeRequest = 0;
 function filterNotices() {
     const selected = byId("notice-period").value;
     const category = byId("notice-category").value;
+    const region = byId("notice-region").value;
     const words = byId("notice-query").value.normalize("NFC").trim().toLocaleLowerCase("ko-KR").split(/\s+/).filter(Boolean);
     const cards = byId("official-notices").querySelectorAll(":scope > article");
     let visible = 0;
     for (const card of cards) {
         card.hidden = Boolean((selected && card.dataset.recruitmentStatus !== selected)
                 || (category && card.dataset.category !== category)
+                || (region && card.dataset.region !== region)
                 || words.some(word => !card.dataset.searchText.includes(word)));
         if (!card.hidden) visible++;
     }
@@ -204,10 +206,12 @@ function filterNotices() {
 }
 byId("notice-period").onchange = filterNotices;
 byId("notice-category").onchange = filterNotices;
+byId("notice-region").onchange = filterNotices;
 byId("notice-query").oninput = filterNotices;
 function clearNoticeFilters() {
     byId("notice-query").value = "";
     byId("notice-category").value = "";
+    byId("notice-region").value = "";
     byId("notice-period").value = "";
 }
 byId("clear-period").onclick = () => {
@@ -239,6 +243,7 @@ async function loadNotices() {
             const article = document.createElement("article");
             article.dataset.recruitmentStatus = notice.recruitmentStatus ?? "UNKNOWN";
             article.dataset.category = notice.category;
+            article.dataset.region = notice.ansanOnly === true ? "ANSAN_ONLY" : notice.ansanOnly === false ? "OTHER" : "";
             article.dataset.searchText = [notice.title, notice.agency].join(" ").normalize("NFC").toLocaleLowerCase("ko-KR");
             const link = document.createElement("a");
             link.href = notice.officialUrl;
