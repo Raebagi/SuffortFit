@@ -16,7 +16,9 @@ class DocumentPreparation {
     private final ConsultationSessionService sessions;
     private final EntityManager entities;
     private final JdbcTemplate jdbc;
-    DocumentPreparation(ConsultationSessionService sessions, EntityManager entities, JdbcTemplate jdbc) {
+    private final ApplicationRecords applications;
+    DocumentPreparation(ConsultationSessionService sessions, EntityManager entities, JdbcTemplate jdbc, ApplicationRecords applications) {
+        this.applications = applications;
         this.sessions = sessions;
         this.entities = entities;
         this.jdbc = jdbc;
@@ -104,6 +106,10 @@ class DocumentPreparation {
                 key(session_id,document_id) values(?,?,?,?)
                 """;
         jdbc.update(sql, session,itemId,prepared,revision+1);
+        var application = applications.findBySessionIdAndProgramVersionId(session, version)
+                .orElseGet(() -> new ApplicationRecord(session, version));
+        application.preparationChanged();
+        applications.saveAndFlush(application);
         return items(session,version,kind);
     }
 }

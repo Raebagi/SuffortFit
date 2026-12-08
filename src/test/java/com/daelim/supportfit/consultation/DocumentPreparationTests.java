@@ -29,6 +29,11 @@ class DocumentPreparationTests {
         var token = owner.sessionToken();
         var kind = DocumentPreparation.Kind.STEP;
         preparation.update(id, token, version, step, true, 0, kind);
+        assertThat(applications.read(id, token, version)).isEqualTo(new ApplicationRecord.View(ApplicationRecord.Status.PREPARING, 1));
+        preparation.update(id, token, version, step, true, 1, kind);
+        assertThat(applications.read(id, token, version).revision()).isEqualTo(1);
+        assertThatThrownBy(() -> applications.update(id, token, version, 0, ApplicationRecord.Status.SUBMITTED_BY_USER))
+                .isInstanceOf(ResponseStatusException.class);
         assertThat(preparation.steps(id, token, version)).containsExactly(new DocumentPreparation.Item(step,"창구 방문",true,1));
         assertThat(preparation.overview(id, token)).singleElement().satisfies(row -> {
             assertThat(row.totalSteps()).isEqualTo(1);
@@ -39,6 +44,7 @@ class DocumentPreparationTests {
         assertThatThrownBy(() -> preparation.update(id, token, version, step, false, 0, kind)).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> preparation.update(id, token, UUID.randomUUID(), step, false, 1, kind)).isInstanceOf(ResponseStatusException.class);
         preparation.update(id, token, version, step, false, 1, kind);
+        assertThat(applications.read(id, token, version).revision()).isEqualTo(2);
         assertThat(preparation.overview(id, token)).isEmpty();
         sessions.delete(id, token);
         assertThat(jdbc.queryForObject("select count(*) from step_preparation where session_id=?", Integer.class, id)).isZero();

@@ -88,6 +88,7 @@ async function showSubmission(content, sessionId, versionId) {
     content.append(panel);
     let state;
     function render(value) {
+        if (state && value.revision < state.revision) return;
         state = value;
         const submitted = state.status === "SUBMITTED_BY_USER";
         status.textContent = submitted ? "내가 제출했다고 기록한 공고입니다." : "기관에 신청한 뒤 여기에 제출 여부를 기록할 수 있어요.";
@@ -99,6 +100,13 @@ async function showSubmission(content, sessionId, versionId) {
         if (!response.ok) throw new Error();
         render(await response.json());
     }
+    panel.addEventListener("preparation-changed", () => {
+        load().catch(() => {
+            state = null;
+            status.textContent = "최신 제출 기록을 확인해주세요.";
+            button.textContent = "다시 확인";
+        });
+    });
     button.onclick = async () => {
         button.disabled = true;
         try {
@@ -154,6 +162,9 @@ async function showPreparationProgress(content, sessionId, versionId, kind) {
                     if (!response.ok) throw new Error();
                     const saved = await response.json();
                     if (id !== sessionId) return;
+                    for (const view of document.querySelectorAll("[data-submission-version]")) {
+                        if (view.dataset.submissionVersion === versionId) view.dispatchEvent(new Event("preparation-changed"));
+                    }
                     for (const view of document.querySelectorAll("[data-preparation-path]")) {
                         if (view.dataset.preparationPath === path) {
                             view.dispatchEvent(new CustomEvent("preparation-saved", {detail:saved}));
