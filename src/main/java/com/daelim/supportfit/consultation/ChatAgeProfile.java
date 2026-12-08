@@ -77,7 +77,9 @@ class ChatAgeProfile {
         return jdbc.query("""
                 select cast(y.value_json as varchar), y.state, b.state,
                        trim(both '"' from cast(d.value_json as varchar))
+                 , trim(both '"' from cast(birth.value_json as varchar))
                 from profile_fact y
+                left join profile_fact birth on birth.session_id=y.session_id and birth.field_key='birthYear'
                 left join profile_fact b on b.session_id=y.session_id and b.field_key='ageBasis'
                 left join profile_fact d on d.session_id=y.session_id and d.field_key='ageAsOf'
                 where y.session_id=? and y.field_key='ageYears'
@@ -89,7 +91,7 @@ class ChatAgeProfile {
                             ("CONFIRMED".equals(basisState) ? Basis.INTERNATIONAL : Basis.UNKNOWN);
                     String date = rs.getString(4);
                     return new View(session.getProfileVersion(), value == null ? null : Integer.valueOf(value),
-                            rs.getString(2), basis, date == null ? null : LocalDate.parse(date));
+                            rs.getString(2), basis, date == null ? null : LocalDate.parse(date), rs.getObject(5, Integer.class));
                 }, session.getId());
     }
 
@@ -104,7 +106,13 @@ class ChatAgeProfile {
                 || (change.years() == null && change.ageBasis() != null)) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "나이 기준과 날짜를 확인해주세요.");
         }
-        String state = change.years() == null ? "SKIPPED" : "CONFIRMED";
+        Integer birthYear = change.birthYear();
+        int currentYear = LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).getYear();
+        if (birthYear != null && (change.years() != null || change.ageBasis() != null
+                || birthYear > currentYear || birthYear < currentYear - 120)) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "출생연도를 확인해주세요.");
+        }
+        String state = change.years() == null && birthYear == null ? "SKIPPED" : "CONFIRMED";
         int changed = jdbc.update("""
                 update profile_fact set value_json=? format json,state=?,
                     confirmed_at=case when ?='CONFIRMED' then current_timestamp else null end,updated_at=current_timestamp
@@ -116,7 +124,8 @@ class ChatAgeProfile {
                     values(?,?,'ageYears',? format json,?,case when ?='CONFIRMED' then current_timestamp else null end)
                     """, UUID.randomUUID(), id, change.years() == null ? null : change.years().toString(), state, state);
         }
-        jdbc.update("delete from profile_fact where session_id=? and field_key in ('ageBasis','ageAsOf')", id);
+        jdbc.update("delete from profile_fact where session_id=? and field_key in ('ageBasis','ageAsOf','birthYear')", id);
+        if (birthYear != null) saveDetail(id, "birthYear", birthYear.toString());
         if (change.ageBasis() == Basis.INTERNATIONAL) {
             saveDetail(id, "ageBasis", "INTERNATIONAL");
             saveDetail(id, "ageAsOf", change.ageAsOf().toString());
@@ -136,6 +145,23 @@ class ChatAgeProfile {
     }
 
     enum Basis { INTERNATIONAL, UNKNOWN }
-    record Review(int expectedProfileVersion, @Min(0) @Max(120) Integer years, Basis ageBasis, LocalDate ageAsOf) {}
-    record View(int profileVersion, Integer years, String state, Basis ageBasis, LocalDate ageAsOf) {}
+    record Review(int expectedProfileVersion, @Min(0) @Max(120) Integer years, Basis ageBasis, LocalDate ageAsOf, Integer birthYear) {
+        Review(int version, Integer years, Basis basis, LocalDate asOf) {
+            this(version, years, basis, asOf, null);
+        }
+    }
+    record View(int profileVersion, Integer years, String state, Basis ageBasis, LocalDate ageAsOf, Integer birthYear) {
+        View(int version, Integer years, String state, Basis basis, LocalDate asOf) {
+            this(version, years, state, basis, asOf, null);
+        }
+
+        Boolean matchesBirthYearRange(LocalDate date, int min, int max) {
+            if (birthYear == null || !"CONFIRMED".equals(state)) return null;
+            int oldest = date.getYear() - birthYear;
+            int youngest = date.getDayOfYear() == date.lengthOfYear() ? oldest : Math.max(0, oldest - 1);
+            if (oldest < min || youngest > max) return false;
+            if (youngest >= min && oldest <= max) return true;
+            return null;
+        }
+    }
 }

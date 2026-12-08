@@ -5,13 +5,13 @@
 <header><div class="brand"><span class="logo" aria-hidden="true">핏</span>지원핏</div><span class="sub">개인 지원 상담</span></header>
 <main>
   <aside aria-label="상담 도구">
-  <button id="tools-toggle" type="button" aria-controls="tools" aria-expanded="false">공고 · 상담 도구 <span aria-hidden="true">⌄</span></button>
+  <button id="tools-toggle" type="button" aria-controls="tools" aria-expanded="false">내 상담 도구 <span aria-hidden="true">⌄</span></button>
   <div id="tools"><h2>상담 도구</h2>
   <details id="profile-summary" hidden><summary>내 상담 정보</summary>
     <dl><dt>나이</dt><dd id="summary-age">아직 입력하지 않았습니다.</dd>
         <dt>주거 유형</dt><dd id="summary-housing">아직 입력하지 않았습니다.</dd>
         <dt>상담 만료 시각</dt><dd><time id="session-expiry"></time></dd></dl>
-    <button type="button" id="edit-age" class="quiet" aria-controls="age-review">나이 정보 입력·수정</button>
+    <button type="button" id="edit-age" class="quiet" aria-controls="age-review">출생연도 입력·수정</button>
     <form id="region-edit"><label for="region-choice">공고를 찾을 거주 지역</label>
       <span id="region-state"></span>
       <select id="region-choice" required><option value="">선택해주세요</option><option value="ANSAN">안산시</option>
@@ -27,21 +27,6 @@
     <form id="housing-edit" hidden><label for="housing-choice">현재 거주 형태</label>
       <select id="housing-choice" required><option value="">선택해주세요</option></select><button>저장</button></form>
   </details>
-  <details id="official-panel"><summary id="official-heading">공식 공고 확인</summary>
-    <label for="notice-query">공고명·기관명 검색</label>
-    <input id="notice-query" type="search" maxlength="100" placeholder="예: 청년월세 또는 안산시">
-    <label for="notice-category">지원 분야</label>
-    <select id="notice-category"><option value="">전체</option><option value="HOUSING">주거</option>
-      <option value="EMPLOYMENT">취업</option><option value="EDUCATION">교육</option><option value="LIVING">생활</option>
-      <option value="STARTUP">창업</option></select>
-    <label for="notice-region">공고의 지역 조건</label>
-    <select id="notice-region"><option value="">전체</option><option value="ANSAN_ONLY">안산시 한정</option>
-      <option value="OTHER">안산시 한정 조건 없음</option></select>
-    <label for="notice-period">접수 상태</label>
-    <select id="notice-period"><option value="">전체</option><option value="OPEN">공고상 접수 기간 내</option>
-      <option value="UPCOMING">접수 예정</option><option value="CLOSED">접수 마감</option><option value="UNKNOWN">확인 필요</option></select>
-    <p id="period-empty" hidden>검색 조건에 맞는 공고가 없습니다. <button type="button" class="quiet" id="clear-period">검색 조건 초기화</button></p>
-    <div id="official-notices" aria-live="polite"></div></details>
   <details id="prepared-panel" hidden><summary>서류 준비 · 내 제출 기록</summary><div id="prepared-list" aria-live="polite"></div></details>
   <details id="review-history" hidden><summary>이전 공고 판단 기록</summary><div id="review-records" aria-live="polite"></div></details>
   <details id="sample-panel" hidden><summary>연습 공고 추천</summary>
@@ -62,14 +47,34 @@
   <div class="bar"><h1>지원 상담</h1><div class="chat-actions">
     <button type="button" id="show-matches" aria-controls="official-panel" hidden>맞춤 공고 보기</button>
     <button id="erase" class="quiet" hidden>대화 삭제</button></div></div>
-  <div id="welcome"><div class="illustration" aria-hidden="true"><i>•••</i><b>✓</b></div><h2>어떤 지원을 찾고 계세요?</h2><p>사는 지역과 요즘 고민을 들려주세요.<br>필요한 내용을 하나씩 확인하며 지원 제도를 찾아볼게요.</p></div>
+  <ol class="journey" aria-label="상담 진행 단계">
+    <li aria-current="step">거주지 확인</li><li>출생연도 입력</li><li>맞춤 공고</li>
+  </ol>
+  <details id="official-panel"><summary id="official-heading">공식 공고 확인</summary>
+    <details class="notice-filters"><summary>검색 및 필터</summary>
+    <label for="notice-query">공고명·기관명 검색</label>
+    <input id="notice-query" type="search" maxlength="100" placeholder="예: 청년월세 또는 안산시">
+    <label for="notice-category">지원 분야</label>
+    <select id="notice-category"><option value="">전체</option><option value="HOUSING">주거</option>
+      <option value="EMPLOYMENT">취업</option><option value="EDUCATION">교육</option><option value="LIVING">생활</option>
+      <option value="STARTUP">창업</option></select>
+    <label for="notice-region">공고의 지역 조건</label>
+    <select id="notice-region"><option value="">전체</option><option value="ANSAN_ONLY">안산시 한정</option>
+      <option value="OTHER">안산시 한정 조건 없음</option></select>
+    <label for="notice-period">접수 상태</label>
+    <select id="notice-period"><option value="">전체</option><option value="OPEN">공고상 접수 기간 내</option>
+      <option value="UPCOMING">접수 예정</option><option value="CLOSED">접수 마감</option><option value="UNKNOWN">확인 필요</option></select>
+    </details>
+    <p id="period-empty" hidden>검색 조건에 맞는 공고가 없습니다. <button type="button" class="quiet" id="clear-period">검색 조건 초기화</button></p>
+    <div id="official-notices" aria-live="polite"></div></details>
+  <div id="welcome"><div class="illustration" aria-hidden="true"><i>•••</i><b>✓</b></div><h2>내 상황에 맞는 지원을 찾아보세요</h2><p>거주 지역과 출생연도를 알려주세요.<br>필요한 내용을 하나씩 확인하며 지원 제도를 찾아볼게요.</p></div>
   <section id="thread" role="log" tabindex="0" aria-label="상담 메시지" aria-live="polite" aria-relevant="additions" hidden>
-    <div class="incoming"><span class="avatar" aria-hidden="true">핏</span><div><strong>지원핏</strong><p class="bubble">어떤 지원이 필요하신가요?<br>사는 지역과 요즘 상황을 편하게 남겨주세요.</p></div></div>
+    <div class="incoming"><span class="avatar" aria-hidden="true">핏</span><div><strong>지원핏</strong><p class="bubble">어디에 살고 계신가요?<br>거주 지역과 출생연도를 확인하면 여러 분야의 공식 공고를 함께 보여드려요.</p></div></div>
     <div id="entries"></div>
     <div id="starter-prompts" role="group" aria-label="첫 메시지 예시">
       <p>예시를 골라 내 상황에 맞게 바꿔 보세요.</p>
-      <button type="button">매달 내는 월세가 부담돼요.</button>
-      <button type="button">면접 준비에 드는 비용을 지원받고 싶어요.</button>
+      <button type="button">안산시에 사는 만 25세예요.</button>
+      <button type="button">제 나이에 받을 수 있는 지원이 궁금해요.</button>
       <button type="button">우리 지역에서 받을 수 있는 지원이 궁금해요.</button>
     </div>
     <form id="region-confirm" hidden>
@@ -85,12 +90,9 @@
     </div>
   </section>
   <footer>
-    <form id="age-review" hidden><label for="age-years" id="age-label">대화에서 읽은 나이</label>
-      <input id="age-years" type="number" min="0" max="120" required> 세
-      <label for="age-basis">이 나이는 만 나이인가요?</label>
-      <select id="age-basis"><option value="">선택 안 함</option><option value="INTERNATIONAL">네, 만 나이예요</option><option value="UNKNOWN">잘 모르겠어요</option></select>
-      <span id="age-date-group" hidden><label for="age-date">이 나이의 기준일</label><input id="age-date" type="date"></span>
-      <button>확인</button><button type="button" id="skip-age" class="quiet">건너뛰기</button>
+    <form id="age-review" hidden><label for="age-years" id="age-label">몇 년생이세요?</label>
+      <input id="age-years" type="number" inputmode="numeric" placeholder="예: 2001" required> 년생
+      <button>맞춤 공고 확인</button><button type="button" id="skip-age" class="quiet">건너뛰기</button>
     </form>
     <form id="consent"><p>상담은 같은 탭에서 최대 24시간 이어집니다.<br>이름·연락처·주민번호는 입력하지 마세요.</p>
       <label><input type="checkbox" required> 상담 내용 저장에 동의합니다.</label><button id="start">대화 시작</button></form>

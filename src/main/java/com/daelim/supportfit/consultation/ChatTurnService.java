@@ -61,12 +61,14 @@ class ChatTurnService {
         boolean housingAnswered = Boolean.TRUE.equals(jdbc.queryForObject(
                 "select exists(select 1 from profile_fact where session_id=? and field_key='housingType')",Boolean.class,id));
         HousingAnswer housing = null;
+        var last = history.isEmpty() ? null : history.get(history.size() - 1);
         if (respondingTo != null) {
-            var last = history.isEmpty() ? null : history.get(history.size() - 1);
             if (housingAnswered || last == null || !last.getId().equals(respondingTo) || HousingAnswer.choices(last).isEmpty()) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "질문 상태가 변경되었습니다.");
             }
             housing = HousingAnswer.parse(content);
+        } else if (!housingAnswered && last != null && !HousingAnswer.choices(last).isEmpty()) {
+            housing = HousingAnswer.fromChat(content);
         }
         var time = Instant.now().truncatedTo(ChronoUnit.MICROS);
         if (!history.isEmpty()) {
@@ -76,7 +78,16 @@ class ChatTurnService {
         var user = previous == null ? ConsultationMessage.userInput(session, content, time) : previous.user();
         String answer;
         try {
-            answer = assistant.next(history, user.getContent(), !interests.read(id).isEmpty(), housingAnswered);
+            var profile = ageProfile.summary(id, token);
+            if (housing != null) {
+                answer = housing.acknowledgement();
+            } else if (profile.region() == null || "PROPOSED".equals(profile.region().state())) {
+                answer = "먼저 아래에서 거주 지역을 확인해주세요. 다음으로 나이를 확인하고 관련 공고를 함께 보여드릴게요.";
+            } else if (profile.age().state() == null || "PROPOSED".equals(profile.age().state())) {
+                answer = "아래에서 나이를 확인해주세요. 잘 모르시면 건너뛰고 공고를 볼 수 있어요.";
+            } else {
+                answer = assistant.next(history, user.getContent(), !interests.read(id).isEmpty(), housingAnswered);
+            }
         } catch (ProcessingTimeout timeout) {
             if (key != null && previous == null) {
                 user.markFailed();

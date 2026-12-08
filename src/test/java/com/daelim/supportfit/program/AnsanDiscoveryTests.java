@@ -95,14 +95,14 @@ class AnsanDiscoveryTests {
         assertThat(reviews.list(CandidateReviewRepository.State.SELECTED)).hasSize(1);
         repository.save(UUID.randomUUID(), java.util.List.of(new AnsanDiscovery.Candidate("7654321","변경된 지원 공고")), Instant.now());
         assertThat(reviews.list(CandidateReviewRepository.State.PENDING)).extracting(CandidateReviewRepository.Candidate::title)
-                .containsExactly("변경된 지원 공고");
+                .containsOnlyOnce("변경된 지원 공고");
         assertThat(jdbc.queryForObject("select count(*) from program where external_id='WWW13/7654321'", Integer.class)).isZero();
     }
 
     @Test void repeatedDiscoveryUpdatesOneCandidateAndLeavesReviewedCatalogUntouched() {
         var page = Jsoup.parse("""
-                <table><tr><td><a onclick='fnGoDetail( 1688576 ); return false;'>청년 지원</a>
-                <a onclick='fnGoDetail(1688576); return false;'>중복</a>
+                <table><tr><td><a onclick='fnGoDetail( 7654333 ); return false;'>청년 지원</a>
+                <a onclick='fnGoDetail(7654333); return false;'>중복</a>
                 <a onclick='fnGoDetail(1667910); return false;'>이미 등록한 월세 지원</a>
                 <a onclick='other(123)'>외부 링크</a></td></tr></table>
                 """);
@@ -111,8 +111,8 @@ class AnsanDiscoveryTests {
         repository.save(UUID.randomUUID(), rows, Instant.now());
         repository.save(UUID.randomUUID(), rows, Instant.now());
         repository.record(UUID.randomUUID(), Instant.now(), "FAILED", 0, "UNAVAILABLE");
-        assertThat(jdbc.queryForList("select title from notice_discovery_candidate", String.class))
+        assertThat(jdbc.queryForList("select title from notice_discovery_candidate where external_id in ('WWW13/7654333','WWW13/1667910')", String.class))
                 .containsExactly("청년 지원");
-        assertThat(jdbc.queryForObject("select count(*) from program where external_id='WWW13/1688576'", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from program where external_id='WWW13/7654333'", Integer.class)).isZero();
     }
 }

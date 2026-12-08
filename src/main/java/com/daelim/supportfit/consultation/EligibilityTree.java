@@ -57,6 +57,19 @@ class EligibilityTree {
             if ("internationalAge".equals(node.field()) && "BETWEEN".equals(node.operator())) {
                 return evaluateAge(node.expected(), profile.age(), reasons);
             }
+            if ("birthYear".equals(node.field()) && "BETWEEN".equals(node.operator())) {
+                var year = profile.age().birthYear();
+                if (year == null || !"CONFIRMED".equals(profile.age().state())) return Verdict.UNKNOWN;
+                try {
+                    var range = json.readValue(node.expected(), BirthYears.class);
+                    if (range == null || range.min() > range.max() || range.min() < 1000 || range.max() > 9999)
+                        return Verdict.UNKNOWN;
+                    reasons.add("확인한 출생연도 " + year + "년");
+                    return year >= range.min() && year <= range.max() ? Verdict.PASS : Verdict.FAIL;
+                } catch (JacksonException invalid) {
+                    return Verdict.UNKNOWN;
+                }
+            }
             var housing = profile.housing();
             if (!"housingType".equals(node.field()) || !"EQ".equals(node.operator())
                     || housing == null || !"CONFIRMED".equals(housing.state())) return Verdict.UNKNOWN;
@@ -75,6 +88,8 @@ class EligibilityTree {
         return outcomes.contains(Verdict.UNKNOWN) ? Verdict.UNKNOWN : (all ? Verdict.PASS : Verdict.FAIL);
     }
 
+    private record BirthYears(int min, int max) {}
+
     private Verdict evaluateAge(String expected, ChatAgeProfile.View age, Set<String> reasons) {
         ReviewedAgeRange range;
         try {
@@ -84,6 +99,11 @@ class EligibilityTree {
         }
         if (range == null) return Verdict.UNKNOWN;
         String condition = range.asOf() + " 기준 만 " + range.min() + "~" + range.max() + "세";
+        if (age != null && age.birthYear() != null) {
+            Boolean eligible = age.matchesBirthYearRange(range.asOf(), range.min(), range.max());
+            reasons.add(condition + (eligible == null ? " · 생일 확인 필요" : eligible ? " · 충족" : " · 불일치"));
+            return eligible == null ? Verdict.UNKNOWN : eligible ? Verdict.PASS : Verdict.FAIL;
+        }
         if (age == null || !"CONFIRMED".equals(age.state()) || age.ageBasis() != ChatAgeProfile.Basis.INTERNATIONAL
                 || age.years() == null || !range.asOf().equals(age.ageAsOf())) {
             reasons.add(condition + " 조건을 판단하려면 해당 기준일의 만 나이 확인이 필요합니다.");

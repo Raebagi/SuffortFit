@@ -77,6 +77,39 @@ textarea { flex: 1; border: 0; resize: none; padding: 6px; min-width: 0; }
 #notice { margin: 4px 0; color: #744019; }
 #notice:empty { display: none; }
 :focus-visible { outline: 3px solid #437a65; outline-offset: 2px; }
+.journey {
+    display: flex;
+    gap: clamp(8px, 2vw, 24px);
+    list-style-position: inside;
+    margin: 0;
+    padding: 12px 5%;
+    background: #eef4ef;
+    color: #44594e;
+    font-size: .95rem;
+}
+.journey [aria-current] { color: #103f31; font-weight: 800; text-decoration: underline; text-underline-offset: 4px; }
+.conversation:has(#welcome:not([hidden])) .journey { display: none; }
+#official-panel { padding: .7rem 5%; border-bottom: 1px solid var(--line); }
+#official-panel[open] { flex: 1; min-height: 0; overflow: auto; background: #f6f8f5; }
+#official-panel[open] ~ #thread, #official-panel[open] ~ #welcome { display: none; }
+#official-heading { color: var(--green); font-size: 1.15rem; }
+.notice-filters { margin-block: .75rem; }
+.notice-filters label { display: block; margin-top: .5rem; }
+#official-notices > article {
+    padding: clamp(16px, 2vw, 28px);
+    margin-block: .85rem;
+    background: white;
+    border: 1px solid #cad8ce;
+    border-radius: 14px;
+}
+#official-notices article > a:first-child { font-size: 1.2rem; font-weight: 750; text-underline-offset: 3px; }
+.personal-assessment { margin-block: 1rem; padding: .8rem 1rem; border-left: 3px solid var(--green); background: #eff6f1; }
+.personal-assessment ul { margin: .4rem 0 0; padding-left: 1.25rem; }
+.personal-assessment li + li { margin-top: .25rem; }
+#age-review label { flex-basis: 100%; font-weight: 750; font-size: 1.15rem; }
+#age-years { width: 7em; }
+#thread:has(#region-confirm:not([hidden])) #starter-prompts,
+#thread:has(+ footer #age-review:not([hidden])) #starter-prompts { display: none; }
 @media (max-width: 700px) {
     header { height: 50px; padding: 0 16px; }
     main { display: flex; flex-direction: column; width: 100%; margin: 0; height: calc(100dvh - 50px); border: 0; border-radius: 0; }
