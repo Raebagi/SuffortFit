@@ -24,6 +24,16 @@ class OfficialMatchesTests {
     @Autowired InterviewGuidance interviews;
     @Autowired OfficialReviewHistory history;
 
+    @Test void personalTakeHomePayDoesNotConfirmTheHouseholdIncomeCriterion() {
+        var session = sessions.create(true, "test-v1");
+        chat.send(session.sessionId(), session.sessionToken(), "안산에 살고 세후 월급은 200만원이에요.");
+        var age = profiles.get(session.sessionId(), session.sessionToken());
+        var result = RentNoticeReview.evaluate(age, new RentNoticeReview.Answers(2001, false,
+                RentNoticeReview.Answer.YES, RentNoticeReview.Answer.NO));
+        assertThat(result.status()).isEqualTo("추가 확인 필요");
+        assertThat(result.reasons()).anyMatch(reason -> reason.contains("가구 소득"));
+    }
+
     @Test void interviewAnswersCanBeCorrectedAndStaleRequestsAreRejected() {
         var session = sessions.create(true, "test-v1");
         var id = session.sessionId();

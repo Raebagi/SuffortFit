@@ -32,6 +32,7 @@ final class RentNoticeReview {
         if (input.ownsHome() == Answer.YES) return mismatch("무주택 청년 대상 공고입니다.", reasons);
         reasons.add(input.ownsHome() == Answer.NO ? "주택을 소유하지 않았다고 답했습니다." : "무주택 여부를 확인해야 합니다.");
         reasons.add("청년가구와 원가구의 소득·재산 등 나머지 요건은 첨부 공고문에서 확인하세요.");
+        reasons.add("개인의 세후 월급만으로 가구 소득 요건을 판단할 수 없습니다.");
         return new Result("추가 확인 필요", null, reasons);
     }
 
