@@ -186,7 +186,7 @@ CREATE TABLE application (
     id uuid PRIMARY KEY,
     session_id uuid NOT NULL REFERENCES consultation_session(id) ON DELETE CASCADE,
     program_version_id uuid NOT NULL REFERENCES program_version(id) ON DELETE CASCADE,
-    status varchar(32) NOT NULL CHECK (status IN ('PREPARING', 'SUBMITTED_BY_USER')),
+    status varchar(32) NOT NULL CHECK (status IN ('PREPARING', 'SUBMITTED_BY_USER', 'CANCELLED')),
     revision integer NOT NULL,
     UNIQUE (session_id, program_version_id)
 );

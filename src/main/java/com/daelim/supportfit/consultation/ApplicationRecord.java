@@ -6,7 +6,7 @@ import java.util.UUID;
 @Entity
 @Table(name = "application")
 class ApplicationRecord {
-    enum Status { PREPARING, SUBMITTED_BY_USER }
+    enum Status { PREPARING, SUBMITTED_BY_USER, CANCELLED }
 
     @Id private UUID id;
     @Column(name = "session_id", nullable = false) private UUID sessionId;
