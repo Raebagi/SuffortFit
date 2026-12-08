@@ -72,6 +72,14 @@ class DocumentPreparationTests {
         assertThatThrownBy(() -> applications.update(id, token, UUID.randomUUID(), 0, submitted)).isInstanceOf(ResponseStatusException.class);
         assertThat(applications.update(id, token, version, 1, preparing).revision()).isEqualTo(2);
         assertThat(preparation.overview(id, token)).isEmpty();
+        var cancelled = ApplicationRecord.Status.CANCELLED;
+        assertThat(applications.update(id, token, version, 2, cancelled).revision()).isEqualTo(3);
+        assertThat(preparation.overview(id, token)).singleElement().satisfies(row -> {
+            assertThat(row.status()).isEqualTo(cancelled);
+            assertThat(row.submittedByUser()).isFalse();
+        });
+        assertThatThrownBy(() -> applications.update(id, token, version, 3, submitted)).isInstanceOf(ResponseStatusException.class);
+        assertThat(applications.update(id, token, version, 3, preparing).revision()).isEqualTo(4);
         sessions.delete(id, token);
         assertThat(jdbc.queryForObject("select count(*) from application where session_id=?", Integer.class, id)).isZero();
     }

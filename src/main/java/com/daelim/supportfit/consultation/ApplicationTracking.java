@@ -37,6 +37,9 @@ class ApplicationTracking {
         var previous = record.view();
         if (previous.revision() != revision) throw new ResponseStatusException(HttpStatus.CONFLICT);
         if (previous.status() == status) return previous;
+        if (previous.status() != ApplicationRecord.Status.PREPARING && status != ApplicationRecord.Status.PREPARING) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "준비 상태로 돌아간 뒤 변경해주세요.");
+        }
         record.change(status);
         return records.saveAndFlush(record).view();
     }

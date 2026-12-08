@@ -39,7 +39,7 @@ class DocumentPreparation {
     }
 
     record Summary(UUID versionId, String title, String officialUrl, long prepared, long total, boolean current,
-                   boolean submittedByUser, long completedSteps, long totalSteps) {}
+                   boolean submittedByUser, long completedSteps, long totalSteps, ApplicationRecord.Status status) {}
 
     @Transactional(readOnly=true)
     public List<Summary> overview(UUID session, String token) {
@@ -48,7 +48,7 @@ class DocumentPreparation {
                 select v.id,v.title,v.official_url,coalesce(d.done,0),coalesce(d.total,0),
                        case when p.current_version_id=v.id then true else false end,
                        case when a.status='SUBMITTED_BY_USER' then true else false end,
-                       coalesce(t.done,0),coalesce(t.total,0)
+                       coalesce(t.done,0),coalesce(t.total,0),coalesce(a.status,'PREPARING')
                 from program_version v
                 join program p on p.id=v.program_id join data_source s on s.id=p.source_id
                 left join (select d.program_version_id,count(*) total,count(case when c.prepared then 1 end) done
@@ -59,10 +59,11 @@ class DocumentPreparation {
                     group by t.program_version_id) t on t.program_version_id=v.id
                 left join application a on a.program_version_id=v.id and a.session_id=?
                 where v.verification_status='REVIEWED' and s.enabled
-                and (d.done>0 or t.done>0 or a.status='SUBMITTED_BY_USER')
+                and (d.done>0 or t.done>0 or a.status in ('SUBMITTED_BY_USER','CANCELLED'))
                 order by v.title,v.id
                 """, (r,n) -> new Summary(r.getObject(1,UUID.class),r.getString(2),r.getString(3),
-                r.getLong(4),r.getLong(5),r.getBoolean(6),r.getBoolean(7),r.getLong(8),r.getLong(9)),session,session,session);
+                r.getLong(4),r.getLong(5),r.getBoolean(6),r.getBoolean(7),r.getLong(8),r.getLong(9),
+                ApplicationRecord.Status.valueOf(r.getString(10))),session,session,session);
     }
 
     private List<Item> items(UUID session, UUID version, Kind kind) {

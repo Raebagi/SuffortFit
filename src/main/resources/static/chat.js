@@ -84,7 +84,12 @@ async function showSubmission(content, sessionId, versionId) {
     status.setAttribute("role", "status");
     const button = document.createElement("button");
     button.type = "button";
-    panel.append(status, button);
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.className = "quiet";
+    cancel.textContent = "신청 준비 취소";
+    cancel.hidden = true;
+    panel.append(status, button, cancel);
     content.append(panel);
     let state;
     function render(value) {
@@ -93,6 +98,11 @@ async function showSubmission(content, sessionId, versionId) {
         const submitted = state.status === "SUBMITTED_BY_USER";
         status.textContent = submitted ? "내가 제출했다고 기록한 공고입니다." : "기관에 신청한 뒤 여기에 제출 여부를 기록할 수 있어요.";
         button.textContent = submitted ? "내 제출 기록 취소" : "제출했어요";
+        cancel.hidden = state.status !== "PREPARING";
+        if (state.status === "CANCELLED") {
+            status.textContent = "신청 준비를 취소했습니다. 체크한 항목은 보관됩니다.";
+            button.textContent = "신청 준비 다시 시작";
+        }
     }
     panel.addEventListener("submission-saved", event => render(event.detail));
     async function load() {
@@ -107,11 +117,10 @@ async function showSubmission(content, sessionId, versionId) {
             button.textContent = "다시 확인";
         });
     });
-    button.onclick = async () => {
-        button.disabled = true;
+    async function change(next) {
+        button.disabled = cancel.disabled = true;
         try {
             if (!state) { await load(); return; }
-            const next = state.status === "PREPARING" ? "SUBMITTED_BY_USER" : "PREPARING";
             const options = jsonPost({status:next, revision:state.revision});
             const response = await fetch(path, {...options, method:"PUT"});
             if (!response.ok) throw new Error();
@@ -125,8 +134,10 @@ async function showSubmission(content, sessionId, versionId) {
             state = null;
             status.textContent = "최신 제출 기록을 확인해주세요.";
             button.textContent = "다시 확인";
-        } finally { button.disabled = false; }
-    };
+        } finally { button.disabled = cancel.disabled = false; }
+    }
+    button.onclick = () => change(state?.status === "PREPARING" ? "SUBMITTED_BY_USER" : "PREPARING");
+    cancel.onclick = () => change("CANCELLED");
     button.disabled = true;
     try { await load(); }
     catch { status.textContent = "제출 기록을 불러오지 못했습니다."; button.textContent = "다시 확인"; }
@@ -822,6 +833,7 @@ async function loadPreparedNotices() {
             const progressText = (notice.total ? notice.prepared + " / " + notice.total + "개 서류 준비 완료" : "등록된 준비 서류 없음")
                     + (notice.totalSteps ? " · 신청 단계 " + notice.completedSteps + " / " + notice.totalSteps + "개 완료" : "")
                     + (notice.submittedByUser ? " · 내가 제출했다고 기록함" : "")
+                    + (notice.status === "CANCELLED" ? " · 신청 준비 취소" : "")
                     + (notice.current ? "" : " · 이전 버전");
             const previous = existing.get(notice.versionId);
             if (previous) {
