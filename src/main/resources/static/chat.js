@@ -613,6 +613,9 @@ function showChat(active) {
     byId("welcome").hidden = active;
     byId("thread").hidden = !active;
     byId("official-heading").textContent = active ? "내 상담 정보로 찾은 공식 공고" : "공식 공고 확인";
+    byId("show-prepared").hidden = !active;
+    byId("prepared-status").value = "";
+    byId("prepared-empty").hidden = true;
     byId("prepared-panel").hidden = !active;
     byId("prepared-panel").open = false;
     byId("prepared-list").replaceChildren();
@@ -895,6 +898,26 @@ function interviewQuestions(sessionId, review) {
     return section;
 }
 
+byId("show-prepared").onclick = () => {
+    byId("tools-toggle").setAttribute("aria-expanded", "true");
+    const panel = byId("prepared-panel");
+    panel.open = true;
+    panel.querySelector("summary").focus();
+    panel.scrollIntoView({block:"nearest"});
+};
+
+function filterPreparedNotices() {
+    const status = byId("prepared-status").value;
+    const cards = byId("prepared-list").querySelectorAll("article[data-version]");
+    let visible = 0;
+    for (const card of cards) {
+        card.hidden = Boolean(status && status !== card.dataset.status);
+        if (!card.hidden) visible++;
+    }
+    byId("prepared-empty").hidden = cards.length === 0 || visible > 0;
+}
+byId("prepared-status").onchange = filterPreparedNotices;
+
 let preparedRequest = 0;
 async function loadPreparedNotices() {
     const sessionId = id;
@@ -914,11 +937,13 @@ async function loadPreparedNotices() {
                     + (notice.current ? "" : " · 이전 버전");
             const previous = existing.get(notice.versionId);
             if (previous) {
+                previous.dataset.status = notice.status;
                 previous.querySelector("p").textContent = progressText;
                 return previous;
             }
             const article = document.createElement("article");
             article.dataset.version = notice.versionId;
+            article.dataset.status = notice.status;
             const link = document.createElement("a");
             link.href = notice.officialUrl;
             link.target = "_blank";
@@ -933,8 +958,11 @@ async function loadPreparedNotices() {
             list.replaceChildren(...rows);
         }
         if (!notices.length) list.textContent = "공고 상세에서 준비 서류나 신청 단계를 체크하거나 제출을 기록하면 여기에 표시됩니다.";
+        filterPreparedNotices();
     } catch {
-        if (sequence === preparedRequest && id === sessionId) list.textContent = "목록을 불러오지 못했습니다. 접었다가 다시 열어주세요.";
+        if (sequence !== preparedRequest || id !== sessionId) return;
+        byId("prepared-empty").hidden = true;
+        list.textContent = "목록을 불러오지 못했습니다. 접었다가 다시 열어주세요.";
     }
 }
 byId("prepared-panel").ontoggle = loadPreparedNotices;
