@@ -95,7 +95,9 @@ textarea { flex: 1; border: 0; resize: none; padding: 6px; min-width: 0; }
 #official-heading { color: var(--green); font-size: 1.15rem; }
 .notice-filters { margin-block: .75rem; }
 .notice-filters label { display: block; margin-top: .5rem; }
-#official-notices > article {
+.notice-group > h3 { margin-block: 1rem .5rem; font-size: 1.08rem; }
+.notice-group > summary { padding-block: .75rem; color: var(--green); }
+.notice-group > article {
     padding: clamp(16px, 2vw, 28px);
     margin-block: .85rem;
     background: white;
