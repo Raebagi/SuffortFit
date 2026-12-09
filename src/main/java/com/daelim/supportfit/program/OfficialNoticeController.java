@@ -21,7 +21,7 @@ class OfficialNoticeController {
         this.catalog = catalog;
     }
 
-    record Step(UUID id, int ordinal, String title, UUID evidenceChunkId) {}
+    record Step(UUID id, int ordinal, String title, String description, UUID evidenceChunkId) {}
     record Detail(String title, String officialUrl, String applicationUrl, OffsetDateTime verifiedAt,
                   List<String> evidence, List<String> documents, List<Step> steps) {}
 
@@ -40,10 +40,10 @@ class OfficialNoticeController {
                 """,
                 String.class, versionId);
         var steps = jdbc.query("""
-                select id,ordinal,title,evidence_chunk_id from program_step
+                select id,ordinal,title,description,evidence_chunk_id from program_step
                 where program_version_id=? order by ordinal
                 """, (row, index) -> new Step(row.getObject(1, UUID.class), row.getInt(2),
-                row.getString(3), row.getObject(4, UUID.class)), versionId);
+                row.getString(3), row.getString(4), row.getObject(5, UUID.class)), versionId);
         return jdbc.query("""
                 select v.title,v.official_url,v.application_url,v.last_verified_at from program_version v
                 join program p on p.id=v.program_id join data_source s on s.id=p.source_id

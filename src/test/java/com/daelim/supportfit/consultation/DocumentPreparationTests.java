@@ -21,8 +21,8 @@ class DocumentPreparationTests {
         UUID version = RentAnswerRepository.NOTICE_VERSION;
         UUID step = UUID.randomUUID();
         var evidence = jdbc.queryForObject("select id from evidence_chunk where program_version_id=? and ordinal=1", UUID.class, version);
-        jdbc.update("insert into program_step(id,program_version_id,ordinal,title,evidence_chunk_id) values(?,?,1,?,?)",
-                step, version, "창구 방문", evidence);
+        jdbc.update("insert into program_step(id,program_version_id,ordinal,title,description,evidence_chunk_id) values(?,?,1,?,?,?)",
+                step, version, "창구 방문", "원문에 안내된 수행기관에 방문하세요.", evidence);
         var owner = sessions.create(true, "test-v1");
         var other = sessions.create(true, "test-v1");
         var id = owner.sessionId();
@@ -34,7 +34,7 @@ class DocumentPreparationTests {
         assertThat(applications.read(id, token, version).revision()).isEqualTo(1);
         assertThatThrownBy(() -> applications.update(id, token, version, 0, ApplicationRecord.Status.SUBMITTED_BY_USER))
                 .isInstanceOf(ResponseStatusException.class);
-        assertThat(preparation.steps(id, token, version)).containsExactly(new DocumentPreparation.Item(step,"창구 방문",true,1));
+        assertThat(preparation.steps(id, token, version)).containsExactly(new DocumentPreparation.Item(step,"창구 방문",true,1,"원문에 안내된 수행기관에 방문하세요."));
         assertThat(preparation.overview(id, token)).singleElement().satisfies(row -> {
             assertThat(row.totalSteps()).isEqualTo(1);
             assertThat(row.completedSteps()).isEqualTo(1);
