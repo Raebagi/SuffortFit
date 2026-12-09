@@ -199,12 +199,25 @@ async function showPreparationProgress(content, sessionId, versionId, kind) {
 }
 
 let noticeRequest = 0;
+function groupNoticeCards(panel, cards) {
+    const current = document.createElement("section");
+    const previous = document.createElement("details");
+    current.className = previous.className = "notice-group";
+    current.append(document.createElement("h3"));
+    previous.append(document.createElement("summary"));
+    for (const card of cards) {
+        const secondary = card.dataset.recruitmentStatus === "CLOSED" || card.dataset.mismatch === "true";
+        (secondary ? previous : current).append(card);
+    }
+    panel.replaceChildren(current, previous);
+}
+
 function filterNotices() {
     const selected = byId("notice-period").value;
     const category = byId("notice-category").value;
     const region = byId("notice-region").value;
     const words = byId("notice-query").value.normalize("NFC").trim().toLocaleLowerCase("ko-KR").split(/\s+/).filter(Boolean);
-    const cards = byId("official-notices").querySelectorAll(":scope > article");
+    const cards = byId("official-notices").querySelectorAll(".notice-group > article");
     let visible = 0;
     for (const card of cards) {
         card.hidden = Boolean((selected && card.dataset.recruitmentStatus !== selected)
@@ -212,6 +225,14 @@ function filterNotices() {
                 || (region && card.dataset.region !== region)
                 || words.some(word => !card.dataset.searchText.includes(word)));
         if (!card.hidden) visible++;
+    }
+    for (const group of byId("official-notices").querySelectorAll(".notice-group")) {
+        const count = group.querySelectorAll(":scope > article:not([hidden])").length;
+        group.hidden = count === 0;
+        const secondary = group.tagName === "DETAILS";
+        const label = secondary ? "마감 또는 조건 불일치" : "확인해 볼 공고";
+        group.firstElementChild.textContent = label + " · " + count + "건";
+        if (secondary && count && (selected || category || region || words.length)) group.open = true;
     }
     byId("period-empty").hidden = !cards.length || visible > 0;
 }
@@ -250,10 +271,11 @@ async function loadNotices() {
         const data = await response.json();
         if (sequence !== noticeRequest || sessionId !== id) return;
         const notices = sessionId ? data.candidates : data.map(notice => ({notice}));
-        panel.replaceChildren(...notices.map(({notice, assessment, reasons, guided, interview, askHousing}) => {
+        groupNoticeCards(panel, notices.map(({notice, assessment, reasons, guided, interview, askHousing}) => {
             const article = document.createElement("article");
             article.dataset.recruitmentStatus = notice.recruitmentStatus ?? "UNKNOWN";
             article.dataset.category = notice.category;
+            article.dataset.mismatch = String(assessment === "조건 불일치");
             article.dataset.region = notice.ansanOnly === true ? "ANSAN_ONLY" : notice.ansanOnly === false ? "OTHER" : "";
             article.dataset.searchText = [notice.title, notice.agency].join(" ").normalize("NFC").toLocaleLowerCase("ko-KR");
             const link = document.createElement("a");
