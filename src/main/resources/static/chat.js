@@ -1,4 +1,11 @@
 const byId = id => document.getElementById(id);
+function appendPreparationDescription(container, description) {
+    if (!description?.trim()) return;
+    const note = document.createElement("span");
+    note.className = "preparation-description";
+    note.textContent = description;
+    container.append(note);
+}
 function noticeDetails(versionId, sessionId = null) {
     const details = document.createElement("details");
     const summary = document.createElement("summary");
@@ -55,6 +62,7 @@ function noticeDetails(versionId, sessionId = null) {
                     for (const step of detail.steps) {
                         const item = document.createElement("li");
                         item.textContent = step.title;
+                        appendPreparationDescription(item, step.description);
                         list.append(item);
                     }
                     content.append(list);
@@ -192,6 +200,7 @@ async function showPreparationProgress(content, sessionId, versionId, kind) {
                 }
             };
             label.append(box, " " + (kind === "steps" ? (index + 1) + ". " : "") + item.name);
+            appendPreparationDescription(label, item.description);
             return label;
         }));
     }

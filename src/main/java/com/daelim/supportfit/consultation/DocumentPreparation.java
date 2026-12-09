@@ -12,7 +12,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 class DocumentPreparation {
-    record Item(UUID id, String name, boolean prepared, int revision) {}
+    record Item(UUID id, String name, boolean prepared, int revision, String description) {}
     private final ConsultationSessionService sessions;
     private final EntityManager entities;
     private final JdbcTemplate jdbc;
@@ -68,13 +68,13 @@ class DocumentPreparation {
 
     private List<Item> items(UUID session, UUID version, Kind kind) {
         String sql = kind == Kind.STEP ? """
-                select t.id,t.title,coalesce(c.prepared,false),coalesce(c.revision,0)
+                select t.id,t.title,coalesce(c.prepared,false),coalesce(c.revision,0),t.description
                 from program_step t join program_version v on t.program_version_id=v.id
                 join program p on p.id=v.program_id join data_source s on s.id=p.source_id
                 left join step_preparation c on c.session_id=? and c.step_id=t.id
                 where v.id=? and v.verification_status='REVIEWED' and s.enabled order by t.ordinal
                 """ : """
-                select d.id,d.name,coalesce(c.prepared,false),coalesce(c.revision,0)
+                select d.id,d.name,coalesce(c.prepared,false),coalesce(c.revision,0),d.description
                 from program_document d join program_version v on d.program_version_id=v.id
                 join program p on p.id=v.program_id join data_source s on s.id=p.source_id
                 join evidence_chunk e on e.id=d.evidence_chunk_id
@@ -82,7 +82,7 @@ class DocumentPreparation {
                 where v.id=? and v.verification_status='REVIEWED' and s.enabled
                 order by e.ordinal,d.name,d.id
                 """;
-        return jdbc.query(sql, (r,n) -> new Item(r.getObject(1,UUID.class), r.getString(2),r.getBoolean(3),r.getInt(4)),session,version);
+        return jdbc.query(sql, (r,n) -> new Item(r.getObject(1,UUID.class), r.getString(2),r.getBoolean(3),r.getInt(4),r.getString(5)),session,version);
     }
 
     @Transactional

@@ -126,3 +126,5 @@ textarea { flex: 1; border: 0; resize: none; padding: 6px; min-width: 0; }
     #consent { grid-template-columns: 1fr; }
     #composer small { display: none; }
 }
+
+.preparation-description { display: block; margin: .2rem 0 .65rem 1.5rem; color: #40594d; line-height: 1.6; }
