@@ -424,6 +424,8 @@ function renderAge(view) {
     byId("age-years").min = currentYear - 120;
     byId("age-years").max = currentYear;
     byId("age-years").value = view.birthYear ?? "";
+    byId("age-label").textContent = view.state === "PROPOSED" && view.birthYear != null
+        ? "말씀하신 출생연도가 맞나요?" : "몇 년생이세요?";
 }
 byId("edit-age").onclick = () => {
     byId("official-panel").open = false;
@@ -452,6 +454,7 @@ byId("housing-edit").onsubmit = async event => {
 };
 function describeAge(age) {
     if (age.birthYear != null) {
+        if (age.state === "PROPOSED") return age.birthYear + "년생 · 확인 필요";
         const year = Number(byId("age-years").max);
         const turns = year - age.birthYear;
         return age.birthYear + "년생 · 올해 만 " + turns + "세가 됩니다.";
