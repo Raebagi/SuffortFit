@@ -9,6 +9,22 @@ import static org.assertj.core.api.Assertions.*;
 @SpringBootTest(properties = "supportfit.privacy-version=test")
 class ChatAgeProfileTests {
     @Test
+    void proposesPersonalBirthYearAndKeepsConfirmedCorrection() {
+        var session = sessions.create(true, "test");
+        var id = session.sessionId();
+        var token = session.sessionToken();
+        turns.send(id, token, "친구는 1999년생이에요.");
+        assertThat(profile.get(id, token).birthYear()).isNull();
+        turns.send(id, token, "저는 2001년생이에요.");
+        var proposal = profile.get(id, token);
+        assertThat(proposal.state()).isEqualTo("PROPOSED");
+        assertThat(proposal.birthYear()).isEqualTo(2001);
+        profile.review(id, token, new ChatAgeProfile.Review(proposal.profileVersion(), null, null, null, 2002));
+        turns.send(id, token, "저는 2003년생이에요.");
+        assertThat(profile.get(id, token).birthYear()).isEqualTo(2002);
+    }
+
+    @Test
     void concurrentAgeChangesAtOneVersionCommitExactlyOnce() throws Exception {
         var session = sessions.create(true, "test");
         var workers = java.util.concurrent.Executors.newFixedThreadPool(2);

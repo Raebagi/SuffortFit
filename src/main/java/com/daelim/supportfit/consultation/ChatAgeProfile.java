@@ -16,6 +16,8 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 class ChatAgeProfile {
     private static final Pattern AGE = Pattern.compile("(?<![0-9])([0-9]{1,3})\\s*(?:살|세)");
+    private static final Pattern SELF_BIRTH_YEAR = Pattern.compile(
+            "^(?:(?:저는|나는|제가)\\s+)?(?:[^\\s,.!?]{1,12}에\\s+사는\\s+)?([0-9]{4})\\s*년생(?:이에요|입니다|이야|예요)?[.!?\\s]*$");
     private final JdbcTemplate jdbc;
     private final ConsultationSessionService sessions;
     private final EntityManager entities;
@@ -33,16 +35,33 @@ class ChatAgeProfile {
 
     void propose(ConsultationSession session, ConsultationMessage input) {
         regions.propose(session, input);
+        var birth = SELF_BIRTH_YEAR.matcher(input.getContent().strip());
+        if (birth.find()) {
+            int year = Integer.parseInt(birth.group(1));
+            int currentYear = LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).getYear();
+            if (year >= currentYear - 120 && year <= currentYear && insertAgeProposal(session, input, null)) {
+                jdbc.update("""
+                        insert into profile_fact(id,session_id,field_key,value_json,state,source_message_id)
+                        values(?,?,'birthYear',? format json,'PROPOSED',?)
+                        """, UUID.randomUUID(), session.getId(), Integer.toString(year), input.getId());
+            }
+            return;
+        }
         var matches = AGE.matcher(input.getContent());
         if (!matches.find()) return;
         int years = Integer.parseInt(matches.group(1));
         if (years > 120 || matches.find()) return;
+        insertAgeProposal(session, input, years);
+    }
+
+    private boolean insertAgeProposal(ConsultationSession session, ConsultationMessage input, Integer years) {
         int inserted = jdbc.update("""
                 insert into profile_fact(id,session_id,field_key,value_json,state,source_message_id)
                 select ?,?,'ageYears',? format json,'PROPOSED',?
                 where not exists(select 1 from profile_fact where session_id=? and field_key='ageYears')
-                """, UUID.randomUUID(), session.getId(), Integer.toString(years), input.getId(), session.getId());
+                """, UUID.randomUUID(), session.getId(), years == null ? null : years.toString(), input.getId(), session.getId());
         if (inserted == 1) session.advanceProfileVersion();
+        return inserted == 1;
     }
 
     @Transactional(readOnly = true)

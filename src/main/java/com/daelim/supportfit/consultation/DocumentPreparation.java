@@ -59,7 +59,7 @@ class DocumentPreparation {
                     group by t.program_version_id) t on t.program_version_id=v.id
                 left join application a on a.program_version_id=v.id and a.session_id=?
                 where v.verification_status='REVIEWED' and s.enabled
-                and (d.done>0 or t.done>0 or a.status in ('SUBMITTED_BY_USER','CANCELLED'))
+                and (a.explicitly_started=true or d.done>0 or t.done>0 or a.status in ('SUBMITTED_BY_USER','CANCELLED'))
                 order by v.title,v.id
                 """, (r,n) -> new Summary(r.getObject(1,UUID.class),r.getString(2),r.getString(3),
                 r.getLong(4),r.getLong(5),r.getBoolean(6),r.getBoolean(7),r.getLong(8),r.getLong(9),

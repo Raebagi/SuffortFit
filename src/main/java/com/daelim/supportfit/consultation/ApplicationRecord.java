@@ -13,6 +13,7 @@ class ApplicationRecord {
     @Column(name = "program_version_id", nullable = false) private UUID programVersionId;
     @Enumerated(EnumType.STRING) private Status status;
     private int revision;
+    @Column(name = "explicitly_started", nullable = false) private boolean explicitlyStarted;
 
     protected ApplicationRecord() {}
 
@@ -30,8 +31,16 @@ class ApplicationRecord {
         }
     }
 
+    void startPreparation() {
+        if (!explicitlyStarted || status != Status.PREPARING) {
+            explicitlyStarted = true;
+            status = Status.PREPARING;
+            revision++;
+        }
+    }
+
     void preparationChanged() { revision++; }
 
-    record View(Status status, int revision) {}
-    View view() { return new View(status, revision); }
+    record View(Status status, int revision, boolean explicitlyStarted) {}
+    View view() { return new View(status, revision, explicitlyStarted); }
 }

@@ -97,7 +97,12 @@ async function showSubmission(content, sessionId, versionId) {
     cancel.className = "quiet";
     cancel.textContent = "신청 준비 취소";
     cancel.hidden = true;
-    panel.append(status, button, cancel);
+    const start = document.createElement("button");
+    start.type = "button";
+    start.textContent = "내 신청 준비에 담기";
+    start.hidden = true;
+    start.onclick = () => change("PREPARING");
+    panel.append(status, start, button, cancel);
     content.append(panel);
     let state;
     function render(value) {
@@ -106,7 +111,11 @@ async function showSubmission(content, sessionId, versionId) {
         const submitted = state.status === "SUBMITTED_BY_USER";
         status.textContent = submitted ? "내가 제출했다고 기록한 공고입니다." : "기관에 신청한 뒤 여기에 제출 여부를 기록할 수 있어요.";
         button.textContent = submitted ? "내 제출 기록 취소" : "제출했어요";
-        cancel.hidden = state.status !== "PREPARING";
+        start.hidden = state.status !== "PREPARING" || state.explicitlyStarted;
+        cancel.hidden = state.status !== "PREPARING" || state.revision === 0;
+        if (state.status === "PREPARING" && state.explicitlyStarted) {
+            status.textContent = "내 신청 준비에 담았습니다. 같은 상담에서 준비를 이어갈 수 있어요.";
+        }
         if (state.status === "CANCELLED") {
             status.textContent = "신청 준비를 취소했습니다. 체크한 항목은 보관됩니다.";
             button.textContent = "신청 준비 다시 시작";
@@ -126,7 +135,7 @@ async function showSubmission(content, sessionId, versionId) {
         });
     });
     async function change(next) {
-        button.disabled = cancel.disabled = true;
+        start.disabled = button.disabled = cancel.disabled = true;
         try {
             if (!state) { await load(); return; }
             const options = jsonPost({status:next, revision:state.revision});
@@ -142,7 +151,7 @@ async function showSubmission(content, sessionId, versionId) {
             state = null;
             status.textContent = "최신 제출 기록을 확인해주세요.";
             button.textContent = "다시 확인";
-        } finally { button.disabled = cancel.disabled = false; }
+        } finally { start.disabled = button.disabled = cancel.disabled = false; }
     }
     button.onclick = () => change(state?.status === "PREPARING" ? "SUBMITTED_BY_USER" : "PREPARING");
     cancel.onclick = () => change("CANCELLED");
@@ -415,6 +424,8 @@ function renderAge(view) {
     byId("age-years").min = currentYear - 120;
     byId("age-years").max = currentYear;
     byId("age-years").value = view.birthYear ?? "";
+    byId("age-label").textContent = view.state === "PROPOSED" && view.birthYear != null
+        ? "말씀하신 출생연도가 맞나요?" : "몇 년생이세요?";
 }
 byId("edit-age").onclick = () => {
     byId("official-panel").open = false;
@@ -443,6 +454,7 @@ byId("housing-edit").onsubmit = async event => {
 };
 function describeAge(age) {
     if (age.birthYear != null) {
+        if (age.state === "PROPOSED") return age.birthYear + "년생 · 확인 필요";
         const year = Number(byId("age-years").max);
         const turns = year - age.birthYear;
         return age.birthYear + "년생 · 올해 만 " + turns + "세가 됩니다.";
@@ -957,7 +969,7 @@ async function loadPreparedNotices() {
         if (rows.some((row, index) => list.children[index] !== row) || list.children.length !== rows.length) {
             list.replaceChildren(...rows);
         }
-        if (!notices.length) list.textContent = "공고 상세에서 준비 서류나 신청 단계를 체크하거나 제출을 기록하면 여기에 표시됩니다.";
+        if (!notices.length) list.textContent = "공고 상세에서 ‘내 신청 준비에 담기’를 누르거나 준비 항목을 체크하면 여기에 표시됩니다.";
         filterPreparedNotices();
     } catch {
         if (sequence !== preparedRequest || id !== sessionId) return;
