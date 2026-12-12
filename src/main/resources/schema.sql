@@ -188,6 +188,7 @@ CREATE TABLE application (
     program_version_id uuid NOT NULL REFERENCES program_version(id) ON DELETE CASCADE,
     status varchar(32) NOT NULL CHECK (status IN ('PREPARING', 'SUBMITTED_BY_USER', 'CANCELLED')),
     revision integer NOT NULL,
+    explicitly_started boolean NOT NULL DEFAULT false,
     UNIQUE (session_id, program_version_id)
 );
 

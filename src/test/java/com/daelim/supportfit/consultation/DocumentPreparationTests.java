@@ -29,7 +29,7 @@ class DocumentPreparationTests {
         var token = owner.sessionToken();
         var kind = DocumentPreparation.Kind.STEP;
         preparation.update(id, token, version, step, true, 0, kind);
-        assertThat(applications.read(id, token, version)).isEqualTo(new ApplicationRecord.View(ApplicationRecord.Status.PREPARING, 1));
+        assertThat(applications.read(id, token, version)).isEqualTo(new ApplicationRecord.View(ApplicationRecord.Status.PREPARING, 1, false));
         preparation.update(id, token, version, step, true, 1, kind);
         assertThat(applications.read(id, token, version).revision()).isEqualTo(1);
         assertThatThrownBy(() -> applications.update(id, token, version, 0, ApplicationRecord.Status.SUBMITTED_BY_USER))
@@ -50,6 +50,25 @@ class DocumentPreparationTests {
         assertThat(jdbc.queryForObject("select count(*) from step_preparation where session_id=?", Integer.class, id)).isZero();
     }
 
+    @Test void startsPreparationWithoutCheckingAnyItems() {
+        var owner = sessions.create(true, "test-v1");
+        var id = owner.sessionId();
+        var token = owner.sessionToken();
+        var version = RentAnswerRepository.NOTICE_VERSION;
+        var preparing = ApplicationRecord.Status.PREPARING;
+        assertThat(preparation.overview(id, token)).isEmpty();
+        var started = applications.update(id, token, version, 0, preparing);
+        assertThat(started.explicitlyStarted()).isTrue();
+        assertThat(applications.update(id, token, version, started.revision(), preparing)).isEqualTo(started);
+        assertThat(preparation.overview(id, token)).singleElement().satisfies(row -> {
+            assertThat(row.prepared()).isZero();
+            assertThat(row.status()).isEqualTo(preparing);
+        });
+        var cancelled = applications.update(id, token, version, started.revision(), ApplicationRecord.Status.CANCELLED);
+        applications.update(id, token, version, cancelled.revision(), preparing);
+        assertThat(preparation.overview(id, token)).singleElement().extracting(DocumentPreparation.Summary::status).isEqualTo(preparing);
+    }
+
     @Test void selfReportedSubmissionSurvivesWithoutDocumentsAndCanBeWithdrawn() {
         var version = RentAnswerRepository.NOTICE_VERSION;
         var owner = sessions.create(true, "test-v1");
@@ -58,7 +77,7 @@ class DocumentPreparationTests {
         var token = owner.sessionToken();
         var submitted = ApplicationRecord.Status.SUBMITTED_BY_USER;
         var preparing = ApplicationRecord.Status.PREPARING;
-        assertThat(applications.read(id, token, version)).isEqualTo(new ApplicationRecord.View(preparing, 0));
+        assertThat(applications.read(id, token, version)).isEqualTo(new ApplicationRecord.View(preparing, 0, false));
         var saved = applications.update(id, token, version, 0, submitted);
         assertThat(applications.update(id, token, version, 1, submitted)).isEqualTo(saved);
         assertThat(preparation.overview(id, token)).singleElement().satisfies(row -> {
