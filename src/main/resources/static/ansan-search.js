@@ -93,6 +93,18 @@
                     }
                     if (excerpt.textContent && (notice.evidence || !quotes.size)) detail.append(excerpt);
                     item.append(detail);
+                    if (comparisonProfile && notice.conditions.some(c => c.field !== "AGE")) {
+                        const ask = document.createElement("button");
+                        ask.type = "button";
+                        ask.className = "quiet";
+                        ask.textContent = "대화로 조건 확인";
+                        ask.onclick = () => {
+                            if (sending) return;
+                            dialog.close();
+                            sendMessage("[" + notice.title + "] 내 조건 확인해줘", null, true);
+                        };
+                        item.append(ask);
+                    }
                 }
                 list.append(item);
             }

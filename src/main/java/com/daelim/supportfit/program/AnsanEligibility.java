@@ -5,11 +5,11 @@ import java.util.List;
 import java.util.regex.Pattern;
 
 /** Independent mentions in official text. Never combine them into an eligibility decision. */
-final class AnsanEligibility {
+public final class AnsanEligibility {
     private AnsanEligibility() {}
 
-    enum Field { AGE, CHILD_MONTHS, MEDIAN_INCOME, RESIDENCE, HOUSING, EMPLOYMENT }
-    record Condition(Field field, String expression, String evidence) {}
+    public enum Field { AGE, CHILD_MONTHS, MEDIAN_INCOME, RESIDENCE, HOUSING, EMPLOYMENT }
+    public record Condition(Field field, String expression, String evidence) {}
 
     private static final Pattern AGE = Pattern.compile(
             "(?<![\\d.])(?:만\\s*)?\\d{1,3}\\s*(?:세(?!대)\\s*(?:이상|초과)?\\s*)?"
