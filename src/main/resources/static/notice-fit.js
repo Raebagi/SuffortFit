@@ -73,9 +73,9 @@ function excerptPeriodPassed(evidence, today) {
 }
 
 // Stable sorting keeps the official publication order when priorities tie.
-function orderCandidates(notices, profile, year, today) {
+function orderCandidates(notices, profile, year, today, answers) {
     return notices.map(notice => {
-        const fit = assessNotice(notice.conditions, profile, year);
+        const fit = assessCandidate(notice, profile, year, answers);
         if (excerptPeriodPassed(notice.evidence, today)) {
             fit.priority = -2;
             fit.label = "발췌 기간 지남";
@@ -84,6 +84,36 @@ function orderCandidates(notices, profile, year, today) {
     })
         .sort((a, b) => b.fit.priority - a.fit.priority)
         .map(({notice, fit}) => ({...notice, fit}));
+}
+
+function assessCandidate(notice, profile, year, answers) {
+    const state = answers?.get(notice.url);
+    if (!state || !notice.checkedAt || state.revision !== notice.checkedAt || !notice.conditions?.length) {
+        return assessNotice(notice.conditions, profile, year);
+    }
+    const labels = {CHILD_MONTHS:"아동 월령", MEDIAN_INCOME:"가구 소득", HOUSING:"무주택 요건",
+        EMPLOYMENT:"취업 상태", RESIDENCE:"거주 요건", HOUSEHOLD_SIZE:"가구원 수"};
+    const resolved = new Set();
+    const notes = [];
+    let conflict = false;
+    for (const [field, label] of Object.entries(labels)) {
+        const value = state.answers[field];
+        const terms = notice.conditions.filter(c => c.field === field);
+        if (!terms.length || !value) continue;
+        // Separate thresholds may describe alternatives, not cumulative requirements.
+        if (new Set(terms.map(c => c.expression)).size > 1 || terms.some(c => /또는|일부|예외/.test(c.evidence))) continue;
+        if (value !== "일치" && value !== "불일치") continue;
+        if (field === "RESIDENCE" && !terms[0].expression.includes("주민등록") && profile?.region?.state === "CONFIRMED") continue;
+        resolved.add(field);
+        notes.push(label + " " + value + " (내 답변)");
+        if (value === "불일치") conflict = true;
+    }
+    const remaining = notice.conditions.filter(c => !resolved.has(c.field));
+    const base = assessNotice(remaining, profile, year);
+    if (!resolved.size) return base;
+    notes.push(...base.notes);
+    if (conflict || base.priority < 0) return {notes, priority:-1, label:"입력 정보와 차이 있음"};
+    return {notes, priority:Math.max(base.priority, 1) + resolved.size, label:"답변 반영 · 일치하는 조건 있음"};
 }
 
 function noticeAgeBounds(expression) {
@@ -100,4 +130,4 @@ function noticeAgeBounds(expression) {
     return {이상:[age, Infinity], 초과:[age + 1, Infinity], 이하:[0, age], 미만:[0, age - 1]}[single[2]];
 }
 
-if (typeof module !== "undefined") module.exports = {orderCandidates, assessNotice, compareNoticeConditions, noticeAgeBounds};
+if (typeof module !== "undefined") module.exports = {assessCandidate, orderCandidates, assessNotice, compareNoticeConditions, noticeAgeBounds};

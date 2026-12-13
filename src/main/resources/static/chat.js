@@ -449,6 +449,7 @@ function bindChecklist(panel, program) {
     };
 }
 let comparisonProfile = null;
+const candidateAnswers = new Map();
 let ageVersion = 0;
 let displayedProfileMatches = null;
 function renderAge(view) {
@@ -682,6 +683,7 @@ function reset() {
     pendingTurn = null;
     byId("housing-edit").hidden = true;
     comparisonProfile = null;
+    candidateAnswers.clear();
     if (byId("ansan-search").open) byId("ansan-search").close();
     byId("ansan-results").replaceChildren();
     byId("ansan-context").textContent = "";
@@ -772,11 +774,16 @@ function append(entry) {
             }
             group.append(actions);
         }
-        if (entry.showCandidates) {
+        if (entry.showCandidates || (!entry.feedback?.pending && entry.feedback
+                && Object.values(entry.feedback.answers).includes("불일치"))) {
             const suggestions = document.createElement("div");
             suggestions.id = "chat-candidates";
             suggestions.setAttribute("aria-live", "polite");
             group.append(suggestions);
+        }
+        if (entry.feedback && entry.candidateUrl) {
+            // History replays oldest first. A reset replaces earlier answers with an empty snapshot.
+            candidateAnswers.set(entry.candidateUrl, entry.feedback);
         }
         if (entry.candidateUrl) {
             const source = document.createElement("a");
@@ -797,6 +804,13 @@ function append(entry) {
                 button.textContent = label;
                 button.onclick = () => sendMessage(label, entry.id, true);
                 choices.append(button);
+            }
+            if (entry.feedback && Object.keys(entry.feedback.answers).length) {
+                const compare = document.createElement("button");
+                compare.type = "button";
+                compare.textContent = "답변 반영한 추천 보기";
+                compare.onclick = () => byId("compare-ansan").click();
+                choices.append(compare);
             }
             group.append(choices);
         }
@@ -859,7 +873,7 @@ async function sendMessage(content, respondingTo, preserveDraft = false) {
         if (!respondingTo && !preserveDraft) input.value = "";
         byId("notice").textContent = "";
         await refreshProfile();
-        if (turn.reply.showCandidates) document.dispatchEvent(new Event("chat-candidates"));
+        if (byId("chat-candidates")) document.dispatchEvent(new Event("chat-candidates"));
     } catch (error) {
         report(error);
         if (pendingTurn && error instanceof TypeError) byId("notice").textContent = "전송 결과를 확인하지 못했습니다. 같은 메시지나 선택지를 다시 보내세요.";
@@ -896,6 +910,7 @@ async function restore() {
         if (id !== sessionId) return;
         byId("entries").replaceChildren();
         lastDate = "";
+        candidateAnswers.clear();
         history.forEach(append);
         showChat(true);
         await refreshProfile();

@@ -43,7 +43,7 @@
 
     function renderComparison(item, notice) {
         const year = Number(new Intl.DateTimeFormat("en", {year:"numeric", timeZone:"Asia/Seoul"}).format(new Date()));
-        const notes = notice.fit?.notes ?? compareNoticeConditions(notice.conditions, comparisonProfile, year);
+        const notes = notice.fit?.notes ?? assessCandidate(notice, comparisonProfile, year, candidateAnswers).notes;
         if (!notes.length) return;
         const summary = document.createElement("p");
         summary.className = "fit-summary";
@@ -71,7 +71,7 @@
         if (new Set(rows.map(item => item.url)).size !== first.total) throw new Error();
         const year = Number(new Intl.DateTimeFormat("en", {year:"numeric", timeZone:"Asia/Seoul"}).format(new Date()));
         const today = new Intl.DateTimeFormat("sv-SE", {timeZone:"Asia/Seoul"}).format(new Date());
-        return {...first, results:orderCandidates(rows, comparisonProfile, year, today)};
+        return {...first, results:orderCandidates(rows, comparisonProfile, year, today, candidateAnswers)};
     }
 
     function startConsultation(notice) {
@@ -112,7 +112,7 @@
 
     // Rank before pagination. Never present a partially sorted page as a global ranking.
     async function results(params, nextPage, sequence) {
-        const personalized = candidates.checked && (comparisonProfile?.region?.state === "CONFIRMED"
+        const personalized = candidates.checked && (candidateAnswers.size > 0 || comparisonProfile?.region?.state === "CONFIRMED"
             || (comparisonProfile?.age?.state === "CONFIRMED" && Number.isInteger(comparisonProfile.age.birthYear)));
         element("order-label").hidden = !personalized;
         if (!personalized || order.value === "latest") return fetchPage(params, nextPage);
@@ -171,7 +171,9 @@
                         const ask = document.createElement("button");
                         ask.type = "button";
                         ask.className = "quiet";
-                        ask.textContent = "대화로 조건 확인";
+                        const answer = candidateAnswers.get(notice.url);
+                        ask.textContent = answer && answer.revision === notice.checkedAt
+                            ? (answer.pending ? "이어서 확인" : "답변 다시 보기") : "대화로 조건 확인";
                         ask.onclick = () => startConsultation(notice);
                         item.append(ask);
                     }
