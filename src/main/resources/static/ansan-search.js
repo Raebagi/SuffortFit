@@ -70,7 +70,8 @@
         }
         if (new Set(rows.map(item => item.url)).size !== first.total) throw new Error();
         const year = Number(new Intl.DateTimeFormat("en", {year:"numeric", timeZone:"Asia/Seoul"}).format(new Date()));
-        return {...first, results:orderCandidates(rows, comparisonProfile, year)};
+        const today = new Intl.DateTimeFormat("sv-SE", {timeZone:"Asia/Seoul"}).format(new Date());
+        return {...first, results:orderCandidates(rows, comparisonProfile, year, today)};
     }
 
     function startConsultation(notice) {
