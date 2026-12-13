@@ -236,3 +236,7 @@ input[type=checkbox] { width: 20px; height: 20px; vertical-align: middle; }
     header .sub { display: none; }
     #ansan-query label:first-child { flex-basis: 100%; }
 }
+
+.ansan-conditions { word-break: keep-all; margin: 10px 0; padding: 12px; background: #f3f0ff; color: #362479; border-radius: 12px; overflow-wrap: anywhere; }
+.ansan-conditions p { margin: 6px 0 0; }
+#ansan-results summary { padding: 10px 0; cursor: pointer; }

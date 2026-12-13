@@ -36,12 +36,13 @@ class AnsanNoticeIndexTests {
         assertThat(index.search("", Board.WWW13, 1, 10).total()).isEqualTo(2);
         assertThat(index.coverage()).hasSize(2);
         String table = "<table><tr><th>제목</th><td>청년일자리 100%</td></tr>"
-                + "<tr><th>내용</th><td>지원 대상 : 안산 시민<br>신청기간 : 12월<br>신청방법 : 031-000-0000</td></tr></table>";
+                + "<tr><th>내용</th><td>지원 대상 : 안산 시민 만 65세 이상<br>신청기간 : 12월<br>신청방법 : 031-000-0000</td></tr></table>";
         index.saveBody(new AnsanBody(Board.WWW13, "124", Instant.now(), table));
         var candidates = index.search("", null, 1, 10, true);
         assertThat(candidates.results()).singleElement().satisfies(item -> {
             assertThat(item.evidence()).contains("안산 시민", "12월").doesNotContain("031");
             assertThat(item.candidate()).isTrue();
+            assertThat(item.conditions()).singleElement().satisfies(c -> assertThat(c.expression()).isEqualTo("만 65세 이상"));
         });
         index.replace(new Snapshot(Board.B0517, Instant.now(), 1, List.of(newer)));
         index.saveBody(new AnsanBody(Board.B0517, "124", Instant.now(), table));

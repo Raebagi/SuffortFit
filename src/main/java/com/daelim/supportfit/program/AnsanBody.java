@@ -14,7 +14,7 @@ record AnsanBody(AnsanNoticeIndex.Board board, String number, Instant checkedAt,
     private static final Pattern LABEL = Pattern.compile(
             "지원대상|신청대상|모집대상|참여대상|신청자격|입주자격|지원내용|사업대상|참여자격|신청기간|접수기간|모집기간|신청방법|접수방법");
 
-    record Analysis(String title, boolean candidate, String evidence) {}
+    record Analysis(String title, boolean candidate, String evidence, java.util.List<AnsanEligibility.Condition> conditions) {}
 
     Analysis analyze() {
         Document document = Jsoup.parse(html);
@@ -31,7 +31,7 @@ record AnsanBody(AnsanNoticeIndex.Board board, String number, Instant checkedAt,
                 .filter(line -> !line.matches(".*(?:@|\\d{2,3}[- ]?\\d{3,4}[- ]?\\d{4}).*"))
                 .map(line -> line.length() > 160 ? line.substring(0, 160) + "…" : line)
                 .distinct().limit(3).collect(java.util.stream.Collectors.joining("\n"));
-        return new Analysis(title, candidate, evidence);
+        return new Analysis(title, candidate, evidence, candidate ? AnsanEligibility.extract(body) : java.util.List.of());
     }
 
     private static org.jsoup.nodes.Element cell(Document document, String label) {
