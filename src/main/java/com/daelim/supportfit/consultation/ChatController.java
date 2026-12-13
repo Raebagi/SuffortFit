@@ -96,9 +96,9 @@ public class ChatController {
         housingProfile.revise(id, token, change.expectedProfileVersion(), change.answer());
     }
     public record TurnResponse(@com.fasterxml.jackson.annotation.JsonUnwrapped Entry user, Entry reply) {}
-    public record Entry(UUID id, ConsultationMessage.Role role, String content, Instant createdAt, List<String> choices) {
+    public record Entry(UUID id, ConsultationMessage.Role role, String content, Instant createdAt, List<String> choices, UUID noticeVersionId) {
         static Entry from(ConsultationMessage message) {
-            return new Entry(message.getId(), message.getRole(), message.getContent(), message.getCreatedAt(), HousingAnswer.choices(message));
+            return new Entry(message.getId(), message.getRole(), message.getContent(), message.getCreatedAt(), HousingAnswer.choices(message), message.getNoticeVersionId());
         }
     }
 }

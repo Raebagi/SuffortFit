@@ -25,6 +25,11 @@ public class ConsultationMessage {
     @Column(nullable = false, updatable = false, length = 2000)
     private String content;
 
+    @Column(name = "notice_version_id", updatable = false)
+    private UUID noticeVersionId;
+
+    public UUID getNoticeVersionId() { return noticeVersionId; }
+
     @Enumerated(EnumType.STRING)
     @Column(name = "processing_status", nullable = false)
     private ProcessingStatus processingStatus;
@@ -39,7 +44,13 @@ public class ConsultationMessage {
     }
 
     static ConsultationMessage reply(ConsultationSession session, String content, Instant createdAt) {
-        return create(session, content, createdAt, Role.ASSISTANT, ProcessingStatus.SUCCEEDED);
+        return reply(session, content, createdAt, null);
+    }
+
+    static ConsultationMessage reply(ConsultationSession session, String content, Instant createdAt, UUID noticeVersionId) {
+        var reply = create(session, content, createdAt, Role.ASSISTANT, ProcessingStatus.SUCCEEDED);
+        reply.noticeVersionId = noticeVersionId;
+        return reply;
     }
 
     void markFailed() {

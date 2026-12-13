@@ -24,6 +24,22 @@ class OfficialMatchesTests {
     @Autowired InterviewGuidance interviews;
     @Autowired OfficialReviewHistory history;
 
+    @Test void answersFollowUpsFromTheReviewedNoticeAndSwitchesOnExplicitTitle() {
+        var session = sessions.create(true, "test-v1");
+        var id = session.sessionId();
+        String token = session.sessionToken();
+        regions.update(id, token, 1, RegionProfile.Region.ANSAN);
+        profiles.review(id, token, new ChatAgeProfile.Review(2, null, null, null, 2001));
+        var reply = chat.send(id, token, "노인일자리 준비 서류는요?").reply();
+        assertThat(reply.getNoticeVersionId()).isNotNull();
+        var documents = reply.getContent();
+        assertThat(documents).contains("주민등록등본", "참여신청서", "안산시 노인복지과", "해당자");
+        assertThat(chat.send(id, token, "그럼 마감은요?").reply().getContent()).contains("2026-12-11");
+        assertThat(chat.send(id, token, "면접복장 어떻게 신청해요?").reply().getContent())
+                .contains("구직인증번호", "안산시 일자리센터").doesNotContain("노인일자리");
+        assertThat(chat.send(id, token, "월세랑 면접 신청 기간은?").reply().getContent()).contains("어떤 공고");
+    }
+
     @Test void confirmedBirthYearAppliesBeforeRegistrationAndPreservesNegativeAnswers() {
         var session = sessions.create(true, "test-v1");
         var id = session.sessionId();
