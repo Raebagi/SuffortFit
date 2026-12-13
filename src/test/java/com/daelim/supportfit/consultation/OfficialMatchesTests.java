@@ -24,6 +24,20 @@ class OfficialMatchesTests {
     @Autowired InterviewGuidance interviews;
     @Autowired OfficialReviewHistory history;
 
+    @Test void confirmedBirthYearAppliesBeforeRegistrationAndPreservesNegativeAnswers() {
+        var session = sessions.create(true, "test-v1");
+        var id = session.sessionId();
+        int year = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).getYear();
+        var older = new ChatAgeProfile.View(2, null, "CONFIRMED", null, null, year - 70);
+        assertThat(interviews.read(id, older).status()).isEqualTo("조건 불일치");
+        assertThat(interviews.read(id, older).steps()).isEmpty();
+        var younger = new ChatAgeProfile.View(3, null, "CONFIRMED", null, null, year - 25);
+        assertThat(interviews.read(id, younger).steps()).singleElement()
+                .extracting(InterviewGuidance.Step::field).isEqualTo(InterviewGuidance.Field.REGISTERED);
+        interviews.answer(id, session.sessionToken(), InterviewGuidance.Field.REGISTERED, InterviewGuidance.Answer.NO, 0);
+        assertThat(interviews.read(id, younger).status()).isEqualTo("조건 불일치");
+    }
+
     @Test void personalTakeHomePayDoesNotConfirmTheHouseholdIncomeCriterion() {
         var session = sessions.create(true, "test-v1");
         chat.send(session.sessionId(), session.sessionToken(), "안산에 살고 세후 월급은 200만원이에요.");
