@@ -192,3 +192,19 @@ input[type=checkbox] { width: 20px; height: 20px; vertical-align: middle; }
 }
 
 .preparation-description { display: block; margin: .2rem 0 .65rem 1.5rem; color: #534e69; line-height: 1.6; }
+
+#match-profile {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 14px;
+    padding: 14px 16px;
+    border-radius: 16px;
+    background: #ece7ff;
+}
+#match-profile > div { flex: 1 1 220px; }
+#match-profile strong { font-size: .88rem; color: #47319d; }
+#match-facts { margin: 3px 0 0; font-weight: 650; word-break: keep-all; }
+#match-profile button { background: white; border: 1px solid #c6b9f6; font-size: .9rem; }
+.no-current-notice { padding: 16px; background: white; border-radius: 12px; word-break: keep-all; }

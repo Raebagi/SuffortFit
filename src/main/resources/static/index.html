@@ -56,6 +56,11 @@
     <li aria-current="step">거주지 확인</li><li>출생연도 입력</li><li>맞춤 공고</li>
   </ol>
   <details id="official-panel"><summary id="official-heading">공식 공고 미리 보기</summary>
+    <div id="match-profile" hidden>
+      <div><strong>추천에 사용한 정보</strong><p id="match-facts"></p></div>
+      <button type="button" id="change-region" class="quiet" aria-controls="region-edit">지역 수정</button>
+      <button type="button" id="change-year" class="quiet" aria-controls="age-review">출생연도 수정</button>
+    </div>
     <details class="notice-filters"><summary>검색 및 필터</summary>
     <label for="notice-query">공고명·기관명 검색</label>
     <input id="notice-query" type="search" maxlength="100" placeholder="예: 청년월세 또는 안산시">

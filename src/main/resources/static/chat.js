@@ -220,6 +220,9 @@ let noticeRequest = 0;
 function groupNoticeCards(panel, cards) {
     const current = document.createElement("section");
     const previous = document.createElement("details");
+    const explanation = document.createElement("p");
+    explanation.className = "no-current-notice";
+    explanation.textContent = "현재 확인해 볼 공고가 없어요. 아래에서 마감일과 맞지 않는 조건을 확인할 수 있어요.";
     current.className = previous.className = "notice-group";
     current.append(document.createElement("h3"));
     previous.append(document.createElement("summary"));
@@ -227,7 +230,7 @@ function groupNoticeCards(panel, cards) {
         const secondary = card.dataset.recruitmentStatus === "CLOSED" || card.dataset.mismatch === "true";
         (secondary ? previous : current).append(card);
     }
-    panel.replaceChildren(current, previous);
+    panel.replaceChildren(current, explanation, previous);
 }
 
 function filterNotices() {
@@ -252,6 +255,8 @@ function filterNotices() {
         group.firstElementChild.textContent = label + " · " + count + "건";
         if (secondary && count && (selected || category || region || words.length)) group.open = true;
     }
+    const explanation = byId("official-notices").querySelector(".no-current-notice");
+    if (explanation) explanation.hidden = !visible || !byId("official-notices").querySelector("section.notice-group").hidden;
     byId("period-empty").hidden = !cards.length || visible > 0;
 }
 byId("notice-period").onchange = filterNotices;
@@ -437,7 +442,14 @@ function renderAge(view) {
     byId("age-label").textContent = view.state === "PROPOSED" && view.birthYear != null
         ? "말씀하신 출생연도가 맞나요?" : "몇 년생이세요?";
 }
+byId("change-region").onclick = () => {
+    byId("tools-toggle").setAttribute("aria-expanded", "true");
+    byId("profile-summary").open = true;
+    byId("region-choice").focus();
+};
+byId("change-year").onclick = () => byId("edit-age").click();
 byId("edit-age").onclick = () => {
+    byId("tools-toggle").setAttribute("aria-expanded", "false");
     byId("official-panel").open = false;
     byId("age-review").hidden = false;
     byId("age-years").focus();
@@ -485,7 +497,7 @@ byId("interest-edit").onsubmit = async event => {
         const options = jsonPost({expectedProfileVersion:ageVersion, interests});
         options.method = "PATCH";
         await request("/chat/" + id + "/interests", options);
-        await refreshProfile();
+        await refreshProfile({showResults:true});
         byId("notice").textContent = interests.length ? "관심 분야를 저장했습니다." : "관심 분야 선택을 해제했습니다.";
     } catch (error) { report(error); }
     finally { button.disabled = false; }
@@ -498,7 +510,7 @@ async function saveRegion(region) {
         const options = jsonPost({expectedProfileVersion:ageVersion, region});
         options.method = "PATCH";
         await request("/chat/" + id + "/region", options);
-        await refreshProfile();
+        await refreshProfile({showResults:true});
         if (!byId("age-review").hidden) byId("age-years").focus();
         byId("notice").textContent = "지역 선택을 반영했습니다.";
     } catch (error) { report(error); }
@@ -533,7 +545,7 @@ function scheduleChatExpiry(expiresAt, serverDate) {
     expiryDeadline = Date.now() + delay;
     expiryTimer = setTimeout(expireChatIfDue, delay);
 }
-async function refreshProfile() {
+async function refreshProfile({showResults = false} = {}) {
     const sessionId = id;
     const response = await request("/chat/" + sessionId + "/profile-summary");
     const profile = await response.json();
@@ -546,7 +558,6 @@ async function refreshProfile() {
         : "확인 필요";
     renderAge(profile.age);
     byId("region-choice").value = profile.region?.region ?? "";
-    byId("show-matches").hidden = !["CONFIRMED", "SKIPPED"].includes(profile.region?.state);
     const regionPrompt = byId("region-confirm");
     const revealRegion = regionPrompt.hidden && profile.region?.state === "PROPOSED";
     regionPrompt.hidden = ["CONFIRMED", "SKIPPED"].includes(profile.region?.state);
@@ -556,13 +567,24 @@ async function refreshProfile() {
     const regionText = {ANSAN:"안산시", OTHER:"그 외 지역", SKIP:"지역 선택 건너뜀"}[profile.region?.region];
     const prompt = byId("profile-prompt");
     if (step === 0) prompt.textContent = "어디에 살고 계신가요? 거주 지역과 출생연도를 알려주시면 관련 공고를 찾아드려요.";
-    if (step === 1) prompt.textContent = (regionText ?? "거주지 확인 완료") + " · 이제 태어난 해를 네 자리로 입력해주세요.";
+    if (step === 1) prompt.textContent = regionText + (profile.age.birthYear != null
+        ? " · 대화에서 읽은 출생연도를 확인해주세요." : " · 태어난 해를 네 자리로 입력해주세요.");
     if (step === 2) prompt.textContent = [regionText, describeAge(profile.age)].filter(Boolean).join(" · ");
+    byId("show-matches").hidden = step !== 2;
     document.querySelectorAll(".journey li").forEach((item, index) => {
         if (index === step) item.setAttribute("aria-current", "step");
         else item.removeAttribute("aria-current");
     });
-    if (regionPrompt.hidden && ageReviewed && displayedProfileMatches !== sessionId) {
+    const ready = regionPrompt.hidden && ageReviewed;
+    byId("match-profile").hidden = !ready;
+    const yearText = profile.age.birthYear == null ? describeAge(profile.age) : profile.age.birthYear + "년생";
+    const fields = interestBoxes.filter(box => profile.interests.includes(box.value))
+        .map(box => box.parentElement.textContent.trim());
+    byId("match-facts").textContent = [regionText, yearText, fields.join(", ") || "전체 분야"].join(" · ");
+    const openingResults = ready && (showResults || displayedProfileMatches !== sessionId);
+    const alreadyOpen = byId("official-panel").open;
+    if (openingResults) {
+        byId("tools-toggle").setAttribute("aria-expanded", "false");
         displayedProfileMatches = sessionId;
         byId("show-matches").click();
     }
@@ -599,7 +621,7 @@ async function refreshProfile() {
         return item;
     }));
     byId("sample-panel").hidden = false;
-    if (byId("official-panel").open) await loadNotices();
+    if (alreadyOpen) await loadNotices();
     if (byId("review-history").open) await loadReviewHistory();
     byId("summary-age").textContent = describeAge(profile.age);
     const housing = profile.housing;
@@ -614,7 +636,7 @@ async function reviewAge(birthYear) {
         const options = jsonPost({expectedProfileVersion:ageVersion, birthYear});
         options.method = "PATCH";
         await request("/chat/" + id + "/age", options);
-        await refreshProfile();
+        await refreshProfile({showResults:true});
         byId("notice").textContent = birthYear === null ? "나이 확인을 건너뛰었습니다." : "출생연도를 저장했습니다.";
     } catch (error) { report(error); }
 }
@@ -638,6 +660,8 @@ byId("tools-toggle").onclick = event => {
 };
 
 function showChat(active) {
+    byId("match-profile").hidden = true;
+    byId("match-facts").textContent = "";
     byId("welcome").hidden = active;
     byId("thread").hidden = !active;
     byId("official-heading").textContent = active ? "내 상담 정보로 찾은 공식 공고" : "공식 공고 미리 보기";
