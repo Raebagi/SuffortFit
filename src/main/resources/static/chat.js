@@ -601,7 +601,7 @@ async function refreshProfile({showResults = false} = {}) {
     const fields = interestBoxes.filter(box => profile.interests.includes(box.value))
         .map(box => box.parentElement.textContent.trim());
     byId("match-facts").textContent = [regionText, yearText, fields.join(", ") || "전체 분야"].join(" · ");
-    const openingResults = ready && (showResults || displayedProfileMatches !== sessionId);
+    const openingResults = ready && (showResults || (displayedProfileMatches !== sessionId && !byId("guided-choices")));
     const alreadyOpen = byId("official-panel").open;
     if (openingResults) {
         byId("tools-toggle").setAttribute("aria-expanded", "false");
@@ -718,6 +718,7 @@ function jsonPost(body) {
 }
 function append(entry) {
     byId("next-questions")?.remove();
+    byId("guided-choices")?.remove();
     byId("housing-choices")?.remove();
     const date = new Date(entry.createdAt);
     const day = dateFormat.format(date);
@@ -770,15 +771,24 @@ function append(entry) {
             }
             group.append(actions);
         }
+        if (entry.candidateUrl) {
+            const source = document.createElement("a");
+            source.className = "guided-source";
+            source.href = entry.candidateUrl;
+            source.target = "_blank";
+            source.rel = "noopener noreferrer";
+            source.textContent = "안산시청 공고 원문 ↗";
+            group.append(source);
+        }
         if (entry.choices?.length) {
             const choices = document.createElement("div");
-            choices.id = "housing-choices";
+            choices.id = entry.candidateUrl ? "guided-choices" : "housing-choices";
             for (const label of entry.choices) {
                 const button = document.createElement("button");
                 button.type = "button";
                 button.className = "quiet";
                 button.textContent = label;
-                button.onclick = () => sendMessage(label, entry.id);
+                button.onclick = () => sendMessage(label, entry.id, true);
                 choices.append(button);
             }
             group.append(choices);

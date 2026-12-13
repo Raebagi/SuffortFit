@@ -20,10 +20,12 @@ class ChatTurnService {
     private final ChatAgeProfile ageProfile;
     private final JdbcTemplate jdbc;
     private final NoticeQuestions questions;
+    private final GuidedFollowUp followUp;
     private final ChatSendLimit sendLimit;
 
     ChatTurnService(ConsultationSessionService sessions, ChatMessages messages, LocalFollowUp assistant,
-            EntityManager entities, ChatAgeProfile ageProfile, JdbcTemplate jdbc, NoticeQuestions questions, ChatSendLimit sendLimit) {
+            EntityManager entities, ChatAgeProfile ageProfile, JdbcTemplate jdbc, NoticeQuestions questions, ChatSendLimit sendLimit, GuidedFollowUp followUp) {
+        this.followUp = followUp;
         this.sendLimit = sendLimit;
         this.questions = questions;
         this.sessions = sessions;
@@ -62,7 +64,11 @@ class ChatTurnService {
                 "select exists(select 1 from profile_fact where session_id=? and field_key='housingType')",Boolean.class,id));
         HousingAnswer housing = null;
         var last = history.isEmpty() ? null : history.get(history.size() - 1);
-        if (respondingTo != null) {
+        if (respondingTo != null && last != null && last.guided() != null) {
+            if (!last.getId().equals(respondingTo) || !last.guided().choices().contains(content)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "질문 상태가 변경되었습니다.");
+            }
+        } else if (respondingTo != null) {
             if (housingAnswered || last == null || !last.getId().equals(respondingTo) || HousingAnswer.choices(last).isEmpty()) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "질문 상태가 변경되었습니다.");
             }
@@ -77,12 +83,16 @@ class ChatTurnService {
         }
         var user = previous == null ? ConsultationMessage.userInput(session, content, time) : previous.user();
         String answer;
+        GuidedFollowUp.Reply guided;
         UUID noticeVersionId = null;
         try {
             var profile = ageProfile.summary(id, token);
-            var guidance = housing == null ? questions.answer(user.getContent(), history) : java.util.Optional.<NoticeQuestions.Answer>empty();
+            guided = housing == null ? followUp.answer(user.getContent(), history, profile) : null;
+            var guidance = housing == null && guided == null ? questions.answer(user.getContent(), history) : java.util.Optional.<NoticeQuestions.Answer>empty();
             if (housing != null) {
                 answer = housing.acknowledgement();
+            } else if (guided != null) {
+                answer = guided.text();
             } else if (guidance.isPresent()) {
                 answer = guidance.get().text();
                 noticeVersionId = guidance.get().versionId();
@@ -103,9 +113,10 @@ class ChatTurnService {
             throw timeout;
         }
         var reply = ConsultationMessage.reply(session, answer, time.plus(1, ChronoUnit.MICROS), noticeVersionId);
+        if (guided != null) reply.remember(guided.state());
         user.markProcessed();
         var savedUser = messages.saveAndFlush(user);
-        ageProfile.propose(session, savedUser);
+        if (guided == null) ageProfile.propose(session, savedUser);
         if (housing != null) {
             String state = housing.state();
             jdbc.update("""

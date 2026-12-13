@@ -85,6 +85,17 @@ public class AnsanNoticeIndex {
                 json.writeValueAsString(analysis.conditions()));
     }
 
+    @Transactional(readOnly = true)
+    public java.util.Optional<Result> candidateByTitle(String title) {
+        return jdbc.query("""
+                select board,notice_number,title,published_on,checked_at,candidate,evidence,conditions_json
+                from ansan_notice_index join ansan_body
+                on board=source_board and notice_number=source_number and title=source_title
+                where candidate=true and title=?
+                order by published_on desc,notice_number desc,board desc fetch first 1 row only
+                """, this::result, title).stream().findFirst();
+    }
+
     public Page search(String query, Board board, int page, int size) {
         return search(query, board, page, size, false);
     }
@@ -122,14 +133,16 @@ public class AnsanNoticeIndex {
         params.add(size);
         params.add((long) (page - 1) * size);
         var rows = jdbc.query("select board,notice_number,title,published_on,checked_at,candidate,evidence,conditions_json " + where
-                + " order by published_on desc,notice_number desc,board limit ? offset ?", (row, index) -> {
-            var source = Board.valueOf(row.getString(1));
-            String url = "https://www.ansan.go.kr/www/common/bbs/selectBbsDetail.do?bbs_code="
-                    + source.name() + "&bbs_seq=" + row.getString(2);
-            return new Result(source.label, row.getString(3), row.getObject(4, LocalDate.class), url,
-                    row.getTimestamp(5) == null ? null : row.getTimestamp(5).toInstant(), row.getBoolean(6), row.getString(7),
-                    row.getString(8) == null ? List.of() : List.of(json.readValue(row.getString(8), AnsanEligibility.Condition[].class)));
-        }, params.toArray());
+                + " order by published_on desc,notice_number desc,board limit ? offset ?", this::result, params.toArray());
         return new Page(total, page, size, rows);
+    }
+
+    private Result result(java.sql.ResultSet row, int index) throws java.sql.SQLException {
+        var source = Board.valueOf(row.getString(1));
+        String url = "https://www.ansan.go.kr/www/common/bbs/selectBbsDetail.do?bbs_code="
+                + source.name() + "&bbs_seq=" + row.getString(2);
+        return new Result(source.label, row.getString(3), row.getObject(4, LocalDate.class), url,
+                row.getTimestamp(5) == null ? null : row.getTimestamp(5).toInstant(), row.getBoolean(6), row.getString(7),
+                row.getString(8) == null ? List.of() : List.of(json.readValue(row.getString(8), AnsanEligibility.Condition[].class)));
     }
 }

@@ -168,6 +168,7 @@ CREATE TABLE message (
     session_id uuid NOT NULL REFERENCES consultation_session (id) ON DELETE CASCADE,
     role varchar(16) NOT NULL CHECK (role IN ('USER', 'ASSISTANT')),
     notice_version_id uuid REFERENCES program_version(id),
+    guided_state text,
     content varchar(2000) NOT NULL CHECK (char_length(content) >= 1),
     processing_status varchar(16) NOT NULL CHECK (processing_status IN ('PENDING', 'SUCCEEDED', 'FAILED')),
     created_at timestamp with time zone NOT NULL

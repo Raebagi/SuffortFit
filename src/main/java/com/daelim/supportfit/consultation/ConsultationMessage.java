@@ -28,6 +28,13 @@ public class ConsultationMessage {
     @Column(name = "notice_version_id", updatable = false)
     private UUID noticeVersionId;
 
+    @Convert(converter = GuidedState.Codec.class)
+    @Column(name = "guided_state", updatable = false, columnDefinition = "text")
+    private GuidedState guided;
+
+    GuidedState guided() { return guided; }
+    void remember(GuidedState state) { guided = state; }
+
     public UUID getNoticeVersionId() { return noticeVersionId; }
 
     @Enumerated(EnumType.STRING)

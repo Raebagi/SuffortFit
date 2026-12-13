@@ -24,6 +24,55 @@ class OfficialMatchesTests {
     @Autowired InterviewGuidance interviews;
     @Autowired OfficialReviewHistory history;
 
+    private void seedChildBenefit() {
+        jdbc.update("insert into ansan_notice_index values('B0214','777',current_date,'아이키움지원금','아이키움지원금',current_timestamp)");
+        jdbc.update("""
+                insert into ansan_body values('B0214','777','아이키움지원금',current_timestamp,true,'신청기간 : 매월 1일~15일',
+                '[{"field":"CHILD_MONTHS","expression":"24개월 ~ 47개월 아동","evidence":"아동"},
+                  {"field":"MEDIAN_INCOME","expression":"기준중위소득 150%이하","evidence":"소득"}]')
+                """);
+    }
+
+    @Test void answersInterruptionAndResumesOnlyMissingFields() {
+        seedChildBenefit();
+        var session = sessions.create(true, "test-v1");
+        var id = session.sessionId();
+        var token = session.sessionToken();
+        var first = chat.send(id, token, "아이키움지원금 받을 수 있어요?").reply();
+        assertThat(first.getContent()).contains("24개월").doesNotContain("소득");
+        assertThat(chat.send(id, token, "아이가 30개월이에요").reply().getContent()).contains("소득").doesNotContain("24개월");
+        assertThat(chat.send(id, token, "신청은 언제 해요?").reply().getContent()).contains("매월", "소득");
+        assertThat(chat.send(id, token, "그만").reply().getContent()).contains("멈출게요");
+        var next = chat.send(id, token, "이어서 확인").reply();
+        assertThat(next.getContent()).contains("소득").doesNotContain("24개월");
+        assertThatThrownBy(() -> chat.send(id, token, "네", first.getId())).isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test void usesMonthsInOpeningAndStopsOnAnUnmetCondition() {
+        seedChildBenefit();
+        var session = sessions.create(true, "test-v1");
+        var id = session.sessionId();
+        var token = session.sessionToken();
+        var first = chat.send(id, token, "아이가 30개월인데 아이키움지원금 받을 수 있어요?").reply();
+        assertThat(first.getContent()).contains("30개월", "소득").doesNotContain("개월 수로");
+        chat.send(id, token, "다시 확인하기");
+        var mismatch = chat.send(id, token, "10개월이에요").reply();
+        assertThat(mismatch.getContent()).contains("불일치").doesNotContain("소득");
+    }
+
+    @Test void distinguishesSkippedAnswersFromNegativeAndAllowsRevision() {
+        seedChildBenefit();
+        var session = sessions.create(true, "test-v1");
+        var id = session.sessionId();
+        var token = session.sessionToken();
+        var first = chat.send(id, token, "[아이키움지원금] 내 조건 확인해줘").reply();
+        var next = chat.send(id, token, "건너뛰기", first.getId()).reply();
+        var done = chat.send(id, token, "아니요", next.getId()).reply();
+        assertThat(done.getContent()).contains("아동 — 미확인", "150%이하 — 불일치");
+        assertThat(chat.send(id, token, "아이키움지원금").reply().getContent()).contains("미확인");
+        assertThat(chat.send(id, token, "다시 확인하기").reply().getContent()).contains("개월 수로");
+    }
+
     @Test void pagesThroughCitySearchWithoutRepeatingTheKeyword() {
         for (int n = 1; n <= 4; n++) {
             jdbc.update("insert into ansan_notice_index values('B0214',?,current_date,?,?,current_timestamp)",

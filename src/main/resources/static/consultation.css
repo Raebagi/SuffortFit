@@ -104,7 +104,7 @@ select, input:not([type=checkbox]) { border: 1px solid #8983a5; border-radius: 6
 #composer label { position: absolute; clip-path: inset(50%); }
 .inputrow { display: flex; gap: 8px; align-items: center; padding: 5px; border: 1px solid #928bab; border-radius: 14px; }
 textarea { flex: 1; border: 0; resize: none; padding: 6px; min-width: 0; }
-#age-review, #housing-choices { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+#age-review, #housing-choices, #guided-choices { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 #age-years { width: 5em; }
 #notice { margin: 4px 0; color: #744019; }
 #notice:empty { display: none; }
@@ -243,3 +243,6 @@ input[type=checkbox] { width: 20px; height: 20px; vertical-align: middle; }
 
 #ansan-results .fit-summary { margin: 6px 0 0; color: #43328b; font-weight: 600; line-height: 1.5; }
 #match-profile #compare-ansan { color: white; background: var(--accent); }
+
+.guided-source { display: inline-block; margin: 5px 0 8px 10px; font-size: .86rem; }
+#guided-choices button { padding-inline: 10px; }
