@@ -3,6 +3,7 @@
     const dialog = element("search");
     const keyword = element("keyword");
     const board = element("board");
+    const candidates = element("candidates");
     const count = element("count");
     const list = element("results");
     let requestId = 0;
@@ -13,6 +14,7 @@
     async function search(nextPage) {
         const sequence = ++requestId;
         const params = new URLSearchParams({query:currentQuery, page:nextPage});
+        if (candidates.checked) params.set("candidatesOnly", "true");
         if (currentBoard) params.set("board", currentBoard);
         count.textContent = "공고를 찾고 있어요.";
         list.replaceChildren();
@@ -36,6 +38,16 @@
                 link.rel = "noopener noreferrer";
                 link.textContent = notice.title + " ↗";
                 item.append(meta, link);
+                if (notice.candidate) {
+                    const detail = document.createElement("details");
+                    const summary = document.createElement("summary");
+                    summary.textContent = "지원사업 후보 · 본문 확인 " + new Date(notice.checkedAt).toLocaleDateString("ko-KR");
+                    const excerpt = document.createElement("p");
+                    excerpt.style.whiteSpace = "pre-line";
+                    excerpt.textContent = notice.evidence || "신청 조건은 원문과 첨부파일을 확인해주세요.";
+                    detail.append(summary, excerpt);
+                    item.append(detail);
+                }
                 list.append(item);
             }
             element("pages").hidden = pages < 2;
@@ -50,6 +62,7 @@
 
     async function openSearch(query = "") {
         const sequence = ++requestId;
+        candidates.checked = false;
         dialog.showModal();
         keyword.value = query;
         keyword.focus();
@@ -92,6 +105,7 @@
         currentBoard = board.value;
         search(1);
     };
+    candidates.onchange = () => element("query").requestSubmit();
     board.onchange = () => element("query").requestSubmit();
     element("prev").onclick = () => search(page - 1);
     element("next").onclick = () => search(page + 1);

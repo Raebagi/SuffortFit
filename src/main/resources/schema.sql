@@ -279,3 +279,13 @@ CREATE TABLE ansan_notice_index (
     PRIMARY KEY (board, notice_number)
 );
 CREATE INDEX ansan_notice_date ON ansan_notice_index(published_on DESC, notice_number DESC);
+
+CREATE TABLE ansan_body (
+    source_board varchar(8) NOT NULL,
+    source_number varchar(12) NOT NULL,
+    source_title text NOT NULL,
+    checked_at timestamp with time zone NOT NULL,
+    candidate boolean NOT NULL,
+    evidence text NOT NULL,
+    PRIMARY KEY (source_board, source_number)
+);

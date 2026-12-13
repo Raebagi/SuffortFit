@@ -16,6 +16,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 class AnsanIndexLoader implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(AnsanIndexLoader.class);
+    private final java.util.Map<Path, Long> imported = new java.util.HashMap<>();
     private final ObjectMapper json;
     private final AnsanNoticeIndex index;
     private final Path directory;
@@ -47,6 +48,28 @@ class AnsanIndexLoader implements ApplicationRunner {
             } catch (IOException | RuntimeException error) {
                 log.warn("Could not import {}. Retaining the previous index. {}", board, error.getClass().getSimpleName());
             }
+        }
+        Path bodies = directory.resolve("body");
+        if (!Files.isDirectory(bodies)) return;
+        try (var files = Files.newDirectoryStream(bodies, "*.json")) {
+            for (Path file : files) importBody(file);
+        } catch (IOException error) {
+            log.warn("Could not list Ansan bodies", error);
+        }
+    }
+
+    private void importBody(Path file) {
+        try {
+            long timestamp = Files.getLastModifiedTime(file).toMillis();
+            if (imported.getOrDefault(file, -1L) == timestamp) return;
+            var body = json.readValue(Files.readAllBytes(file), AnsanBody.class);
+            if (!file.getFileName().toString().equals(body.board() + "-" + body.number() + ".json")) {
+                throw new IllegalArgumentException("Mismatched source");
+            }
+            index.saveBody(body);
+            imported.put(file, timestamp);
+        } catch (IOException | RuntimeException error) {
+            log.warn("Could not read {} ({})", file.getFileName(), error.getClass().getSimpleName());
         }
     }
 }

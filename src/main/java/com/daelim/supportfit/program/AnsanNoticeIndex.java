@@ -21,7 +21,7 @@ public class AnsanNoticeIndex {
 
     record Entry(String number, LocalDate date, String title) {}
     record Snapshot(Board board, Instant collectedAt, int total, List<Entry> entries) {}
-    public record Result(String board, String title, LocalDate date, String url) {}
+    public record Result(String board, String title, LocalDate date, String url, Instant checkedAt, boolean candidate, String evidence) {}
     public record Page(long total, int page, int size, List<Result> results) {}
     public record Coverage(Board board, String label, long count, LocalDate oldest, LocalDate latest, Instant collectedAt) {}
 
@@ -68,10 +68,39 @@ public class AnsanNoticeIndex {
         });
     }
 
-    @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public void saveBody(AnsanBody source) {
+        var analysis = source.analyze();
+        jdbc.update("""
+                merge into ansan_body(source_board,source_number,source_title,checked_at,candidate,evidence)
+                key(source_board,source_number) values(?,?,?,?,?,?)
+                """, source.board().name(), source.number(), analysis.title(),
+                java.sql.Timestamp.from(source.checkedAt()), analysis.candidate(), analysis.evidence());
+    }
+
     public Page search(String query, Board board, int page, int size) {
+        return search(query, board, page, size, false);
+    }
+
+    @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public Page search(String query, Board board, int page, int size, boolean candidatesOnly) {
         var params = new ArrayList<Object>();
-        var where = new StringBuilder(" from ansan_notice_index where 1=1");
+        var where = new StringBuilder("""
+                 from ansan_notice_index left join ansan_body
+                 on board=source_board and notice_number=source_number and title=source_title
+                 where 1=1
+                """);
+        if (candidatesOnly) {
+            where.append(" and candidate=true");
+            // Keep the latest listing for an identical title across city boards.
+            if (board == null) where.append("""
+                     and not exists (
+                       select 1 from ansan_body b join ansan_notice_index n
+                       on n.board=b.source_board and n.notice_number=b.source_number and n.title=b.source_title
+                       where b.candidate=true and b.source_title=ansan_body.source_title
+                         and (n.published_on,n.notice_number,n.board) >
+                             (ansan_notice_index.published_on,ansan_notice_index.notice_number,ansan_notice_index.board))
+                    """);
+        }
         if (board != null) {
             where.append(" and board=?");
             params.add(board.name());
@@ -84,12 +113,13 @@ public class AnsanNoticeIndex {
         long total = jdbc.queryForObject("select count(*)" + where, Long.class, params.toArray());
         params.add(size);
         params.add((long) (page - 1) * size);
-        var rows = jdbc.query("select board,notice_number,title,published_on" + where
+        var rows = jdbc.query("select board,notice_number,title,published_on,checked_at,candidate,evidence " + where
                 + " order by published_on desc,notice_number desc,board limit ? offset ?", (row, index) -> {
             var source = Board.valueOf(row.getString(1));
             String url = "https://www.ansan.go.kr/www/common/bbs/selectBbsDetail.do?bbs_code="
                     + source.name() + "&bbs_seq=" + row.getString(2);
-            return new Result(source.label, row.getString(3), row.getObject(4, LocalDate.class), url);
+            return new Result(source.label, row.getString(3), row.getObject(4, LocalDate.class), url,
+                    row.getTimestamp(5) == null ? null : row.getTimestamp(5).toInstant(), row.getBoolean(6), row.getString(7));
         }, params.toArray());
         return new Page(total, page, size, rows);
     }
