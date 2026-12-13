@@ -29,7 +29,6 @@ function rentReviewPanel(notice, sessionId) {
             if (view.entries.length) {
                 const evaluation = panel.closest("article")?.querySelector(".personal-assessment");
                 if (evaluation) evaluation.textContent = [view.result.status, ...view.result.reasons].join(" · ");
-                if (document.getElementById("review-history").open) loadReviewHistory();
             }
             if (revision === 0) {
                 panel.replaceChildren();

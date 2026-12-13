@@ -447,15 +447,8 @@ function bindChecklist(panel, program) {
     panel.ontoggle = () => {
         if (id && panel.open) loadChecklist();
     };
-    return () => {
-        checklistLoad++;
-        panel.open = false;
-        items.replaceChildren();
-        progress.textContent = '';
-    };
 }
-const resetRent = bindChecklist(byId('checklist'), 'rent');
-const resetWorkshop = bindChecklist(byId('workshop-checklist'), 'career-workshop');
+let comparisonProfile = null;
 let ageVersion = 0;
 let displayedProfileMatches = null;
 function renderAge(view) {
@@ -576,6 +569,7 @@ async function refreshProfile({showResults = false} = {}) {
     const response = await request("/chat/" + sessionId + "/profile-summary");
     const profile = await response.json();
     if (id !== sessionId) return;
+    comparisonProfile = {age:profile.age, region:profile.region};
     scheduleChatExpiry(profile.expiresAt, response.headers.get("Date"));
     const expiry = byId("session-expiry");
     expiry.dateTime = profile.expiresAt ?? "";
@@ -617,38 +611,7 @@ async function refreshProfile({showResults = false} = {}) {
     if (revealRegion) byId("thread").scrollTop = byId("thread").scrollHeight;
     byId("region-state").textContent = {PROPOSED:"대화에서 안산시를 읽었습니다. 거주 지역이 맞나요?", CONFIRMED:"확인됨", SKIPPED:"건너뜀"}[profile.region?.state] ?? "";
     for (const box of interestBoxes) box.checked = profile.interests.includes(box.value);
-    const sample = profile.matchingSamples.find(item => item.programKey === "rent");
-    const workshop = profile.matchingSamples.find(item => item.programKey === "career-workshop");
-    const employment = byId("employment-sample");
-    employment.hidden = !workshop;
-    const introduction = byId("workshop-intro");
-    introduction.replaceChildren();
-    if (!workshop) byId("workshop-checklist").open = false;
-    if (workshop) {
-        const title = document.createElement("strong");
-        title.textContent = workshop.title + " · 가상 공고";
-        const status = document.createElement("p");
-        status.textContent = workshop.status;
-        const reasons = document.createElement("ul");
-        for (const reason of workshop.reasons) {
-            const item = document.createElement("li");
-            item.textContent = reason;
-            reasons.append(item);
-        }
-        introduction.append(title, status, reasons);
-    }
-    byId("housing-sample").hidden = !sample;
-    byId("sample-empty").hidden = profile.matchingSamples.length > 0;
-    if (!sample) byId("checklist").open = false;
-    byId("sample-status").textContent = sample?.status ?? "";
-    byId("sample-reasons").replaceChildren(...(sample?.reasons ?? []).map(reason => {
-        const item = document.createElement("li");
-        item.textContent = reason;
-        return item;
-    }));
-    byId("sample-panel").hidden = false;
     if (alreadyOpen) await loadNotices();
-    if (byId("review-history").open) await loadReviewHistory();
     byId("summary-age").textContent = describeAge(profile.age);
     const housing = profile.housing;
     byId("housing-edit").hidden = !housing;
@@ -691,15 +654,11 @@ function showChat(active) {
     byId("welcome").hidden = active;
     byId("thread").hidden = !active;
     byId("official-heading").textContent = active ? "내 상담 정보로 찾은 공식 공고" : "공식 공고 미리 보기";
-    byId("show-prepared").hidden = !active;
     byId("prepared-status").value = "";
     byId("prepared-empty").hidden = true;
     byId("prepared-panel").hidden = !active;
     byId("prepared-panel").open = false;
     byId("prepared-list").replaceChildren();
-    byId("review-history").hidden = !active;
-    byId("review-history").open = false;
-    byId("review-records").replaceChildren();
     byId("official-panel").open = false;
     byId("official-notices").replaceChildren();
     byId("profile-summary").hidden = !active;
@@ -722,12 +681,10 @@ function reset() {
     byId("interest-edit").reset();
     pendingTurn = null;
     byId("housing-edit").hidden = true;
-    resetRent();
-    resetWorkshop();
-    byId("sample-panel").hidden = true;
-    byId("sample-panel").open = false;
-    byId("sample-reasons").replaceChildren();
-    byId("sample-status").textContent = "";
+    comparisonProfile = null;
+    if (byId("ansan-search").open) byId("ansan-search").close();
+    byId("ansan-results").replaceChildren();
+    byId("ansan-context").textContent = "";
     byId("profile-summary").open = false;
     byId("summary-age").textContent = byId("summary-housing").textContent = "아직 입력하지 않았습니다.";
     id = null;
@@ -937,38 +894,6 @@ async function restore() {
 byId("retry-restore").onclick = restore;
 restore();
 
-let historyRequest = 0;
-async function loadReviewHistory() {
-    const container = byId("review-records");
-    const sessionId = id;
-    const sequence = ++historyRequest;
-    if (!sessionId || !byId("review-history").open) return;
-    try {
-        const response = await fetch("/chat/" + sessionId + "/official-review-history", {cache:"no-store"});
-        if (!response.ok) throw new Error();
-        const records = await response.json();
-        if (sequence !== historyRequest || sessionId !== id) return;
-        container.replaceChildren(...records.map(record => {
-            const article = document.createElement("article");
-            const link = document.createElement("a");
-            link.href = record.officialUrl;
-            link.textContent = record.title;
-            link.target = "_blank";
-            link.rel = "noopener noreferrer";
-            const result = document.createElement("p");
-            result.textContent = new Date(record.evaluatedAt).toLocaleString("ko-KR") + " · " + record.status
-                    + (record.stale ? " · 정보 변경 후 재확인 필요" : "");
-            const reasons = document.createElement("p");
-            reasons.textContent = record.reasons.join(" ");
-            article.append(link, result, reasons, noticeDetails(record.noticeVersion));
-            return article;
-        }));
-        if (!records.length) container.textContent = "아직 저장된 판단이 없습니다. 공고 조건 확인을 마치면 여기에 남습니다.";
-    } catch {
-        if (sequence === historyRequest && sessionId === id) container.textContent = "기록을 불러오지 못했습니다. 접었다가 다시 열어주세요.";
-    }
-}
-byId("review-history").ontoggle = loadReviewHistory;
 
 function interviewQuestions(sessionId, review) {
     const section = document.createElement("section");
@@ -994,7 +919,6 @@ function interviewQuestions(sessionId, review) {
             finally {
                 if (id === sessionId) {
                     await loadNotices();
-                    if (byId("review-history").open) await loadReviewHistory();
                 }
             }
         };
@@ -1004,13 +928,6 @@ function interviewQuestions(sessionId, review) {
     return section;
 }
 
-byId("show-prepared").onclick = () => {
-    byId("tools-toggle").setAttribute("aria-expanded", "true");
-    const panel = byId("prepared-panel");
-    panel.open = true;
-    panel.querySelector("summary").focus();
-    panel.scrollIntoView({block:"nearest"});
-};
 
 function filterPreparedNotices() {
     const status = byId("prepared-status").value;
