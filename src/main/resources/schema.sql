@@ -287,5 +287,6 @@ CREATE TABLE ansan_body (
     checked_at timestamp with time zone NOT NULL,
     candidate boolean NOT NULL,
     evidence text NOT NULL,
+    conditions_json text NOT NULL,
     PRIMARY KEY (source_board, source_number)
 );

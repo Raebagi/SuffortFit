@@ -1,5 +1,6 @@
 package com.daelim.supportfit.program;
 
+import tools.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -21,13 +22,19 @@ public class AnsanNoticeIndex {
 
     record Entry(String number, LocalDate date, String title) {}
     record Snapshot(Board board, Instant collectedAt, int total, List<Entry> entries) {}
-    public record Result(String board, String title, LocalDate date, String url, Instant checkedAt, boolean candidate, String evidence) {}
+    public record Result(String board, String title, LocalDate date, String url, Instant checkedAt, boolean candidate, String evidence,
+                         List<AnsanEligibility.Condition> conditions) {}
     public record Page(long total, int page, int size, List<Result> results) {}
     public record Coverage(Board board, String label, long count, LocalDate oldest, LocalDate latest, Instant collectedAt) {}
 
     private final JdbcTemplate jdbc;
 
-    AnsanNoticeIndex(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+    private final ObjectMapper json;
+
+    AnsanNoticeIndex(JdbcTemplate jdbc, ObjectMapper json) {
+        this.jdbc = jdbc;
+        this.json = json;
+    }
 
     @Transactional
     public void replace(Snapshot snapshot) {
@@ -71,10 +78,11 @@ public class AnsanNoticeIndex {
     public void saveBody(AnsanBody source) {
         var analysis = source.analyze();
         jdbc.update("""
-                merge into ansan_body(source_board,source_number,source_title,checked_at,candidate,evidence)
-                key(source_board,source_number) values(?,?,?,?,?,?)
+                merge into ansan_body(source_board,source_number,source_title,checked_at,candidate,evidence,conditions_json)
+                key(source_board,source_number) values(?,?,?,?,?,?,?)
                 """, source.board().name(), source.number(), analysis.title(),
-                java.sql.Timestamp.from(source.checkedAt()), analysis.candidate(), analysis.evidence());
+                java.sql.Timestamp.from(source.checkedAt()), analysis.candidate(), analysis.evidence(),
+                json.writeValueAsString(analysis.conditions()));
     }
 
     public Page search(String query, Board board, int page, int size) {
@@ -113,13 +121,14 @@ public class AnsanNoticeIndex {
         long total = jdbc.queryForObject("select count(*)" + where, Long.class, params.toArray());
         params.add(size);
         params.add((long) (page - 1) * size);
-        var rows = jdbc.query("select board,notice_number,title,published_on,checked_at,candidate,evidence " + where
+        var rows = jdbc.query("select board,notice_number,title,published_on,checked_at,candidate,evidence,conditions_json " + where
                 + " order by published_on desc,notice_number desc,board limit ? offset ?", (row, index) -> {
             var source = Board.valueOf(row.getString(1));
             String url = "https://www.ansan.go.kr/www/common/bbs/selectBbsDetail.do?bbs_code="
                     + source.name() + "&bbs_seq=" + row.getString(2);
             return new Result(source.label, row.getString(3), row.getObject(4, LocalDate.class), url,
-                    row.getTimestamp(5) == null ? null : row.getTimestamp(5).toInstant(), row.getBoolean(6), row.getString(7));
+                    row.getTimestamp(5) == null ? null : row.getTimestamp(5).toInstant(), row.getBoolean(6), row.getString(7),
+                    row.getString(8) == null ? List.of() : List.of(json.readValue(row.getString(8), AnsanEligibility.Condition[].class)));
         }, params.toArray());
         return new Page(total, page, size, rows);
     }

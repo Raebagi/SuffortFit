@@ -11,6 +11,34 @@
     let currentQuery = "";
     let currentBoard = "";
 
+    function showConditions(detail, conditions) {
+        if (!conditions?.length) return;
+        const labels = {
+            AGE: "연령", CHILD_MONTHS: "아동 월령", MEDIAN_INCOME: "가구 소득",
+            RESIDENCE: "거주지", HOUSING: "주택", EMPLOYMENT: "취업 상태"
+        };
+        const heading = document.createElement("strong");
+        heading.textContent = "본문에서 찾은 조건";
+        const note = document.createElement("p");
+        note.textContent = "사업 유형별로 조건이 다를 수 있어요. 기준일과 예외는 원문을 확인해주세요.";
+        detail.append(heading, note);
+        const groups = new Map();
+        for (const condition of conditions) {
+            if (!groups.has(condition.evidence)) groups.set(condition.evidence, []);
+            groups.get(condition.evidence).push(labels[condition.field] + " · " + condition.expression);
+        }
+        for (const [evidence, terms] of groups) {
+            const group = document.createElement("div");
+            group.className = "ansan-conditions";
+            const title = document.createElement("strong");
+            title.textContent = [...new Set(terms)].join(" / ");
+            const quote = document.createElement("p");
+            quote.textContent = evidence;
+            group.append(title, quote);
+            detail.append(group);
+        }
+    }
+
     async function search(nextPage) {
         const sequence = ++requestId;
         const params = new URLSearchParams({query:currentQuery, page:nextPage});
@@ -45,7 +73,14 @@
                     const excerpt = document.createElement("p");
                     excerpt.style.whiteSpace = "pre-line";
                     excerpt.textContent = notice.evidence || "신청 조건은 원문과 첨부파일을 확인해주세요.";
-                    detail.append(summary, excerpt);
+                    detail.append(summary);
+                    showConditions(detail, notice.conditions);
+                    const quotes = new Set((notice.conditions || []).map(c => c.evidence));
+                    if (notice.evidence) {
+                        excerpt.textContent = notice.evidence.split("\n")
+                            .filter(line => !quotes.has(line.replace(/^[○●□▢❍]\s*/, "").replace(/\s+/g, " "))).join("\n");
+                    }
+                    if (excerpt.textContent && (notice.evidence || !quotes.size)) detail.append(excerpt);
                     item.append(detail);
                 }
                 list.append(item);
