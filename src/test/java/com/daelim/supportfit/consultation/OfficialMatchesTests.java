@@ -24,6 +24,34 @@ class OfficialMatchesTests {
     @Autowired InterviewGuidance interviews;
     @Autowired OfficialReviewHistory history;
 
+    @Test void pagesThroughCitySearchWithoutRepeatingTheKeyword() {
+        for (int n = 1; n <= 4; n++) {
+            jdbc.update("insert into ansan_notice_index values('B0214',?,current_date,?,?,current_timestamp)",
+                    String.valueOf(n), "테스트공고" + n, "테스트공고" + n);
+        }
+        var session = sessions.create(true, "test-v1");
+        var id = session.sessionId();
+        var token = session.sessionToken();
+        assertThat(chat.send(id, token, "테스트 공고 찾아줘").reply().getContent())
+                .contains("4건 중 1~3번째", "테스트공고4").doesNotContain("테스트공고1");
+        assertThat(chat.send(id, token, "더 보여줘").reply().getContent())
+                .contains("4건 중 4~4번째", "테스트공고1").doesNotContain("테스트공고4");
+        assertThat(chat.send(id, token, "다음").reply().getContent()).contains("마지막 결과");
+    }
+
+    @Test void resumesPendingQuestionBeforeOnboardingAndKeepsTheNoticeAcrossAcknowledgements() {
+        var session = sessions.create(true, "test-v1");
+        var id = session.sessionId();
+        String token = session.sessionToken();
+        assertThat(chat.send(id, token, "준비 서류는요?").reply().getContent()).contains("어떤 공고");
+        var reply = chat.send(id, token, "노인일자리").reply();
+        assertThat(reply.getContent()).contains("참여신청서");
+        assertThat(chat.send(id, token, "고마워요").reply().getNoticeVersionId()).isEqualTo(reply.getNoticeVersionId());
+        assertThat(chat.send(id, token, "언제까지야?").reply().getContent()).contains("2026-12-11");
+        assertThat(chat.send(id, token, "청년 공고 찾아줘").reply().getContent()).startsWith("안산시청 제목 검색 · 청년\n");
+        assertThat(chat.send(id, token, "마감은요?").reply().getContent()).contains("어떤 공고");
+    }
+
     @Test void answersFollowUpsFromTheReviewedNoticeAndSwitchesOnExplicitTitle() {
         var session = sessions.create(true, "test-v1");
         var id = session.sessionId();

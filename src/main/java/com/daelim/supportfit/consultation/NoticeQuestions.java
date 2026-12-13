@@ -11,47 +11,93 @@ import org.springframework.stereotype.Service;
 
 @Service
 class NoticeQuestions {
-    private static final Pattern DEADLINE = Pattern.compile("언제|마감|기한|기간|접수 중|접수중");
-    private static final Pattern DOCUMENTS = Pattern.compile("서류|준비물|증빙|챙겨|뭘 준비");
+    private static final Pattern DEADLINE = Pattern.compile("끝났|남았|지금도|언제|마감|기한|기간|접수 중|접수중");
+    private static final Pattern DOCUMENTS = Pattern.compile("가져가|서류|준비물|증빙|챙겨|뭘 준비");
     private static final Pattern METHOD = Pattern.compile("어디|방법|신청처|어떻게|방문|온라인|신청 순서");
     private static final Pattern PERIOD_EVIDENCE = Pattern.compile("예산|마감|종료|신청기간|접수기간");
     private static final Pattern METHOD_EVIDENCE = Pattern.compile("신청|접수|방문|예약|온라인|준비");
     private static final Pattern DOCUMENT_EVIDENCE = Pattern.compile("준비|증빙|서류|인증번호");
-    private static final Pattern TARGET = Pattern.compile("자격|대상|조건|혜택|지원 내용|얼마");
-    private static final Pattern SHORT_FOLLOW_UP = Pattern.compile(
-            "(?:그럼|그러면|그리고|그 공고|이 공고)?\\s*(?:신청|접수|제출|필요한|준비할|지원)?\\s*"
-            + "(?:서류|준비물|마감|기간|기한|언제|어디|방법|조건|대상|자격|어떻게|혜택|얼마).*");
+    private static final Pattern TARGET = Pattern.compile("저도 가능|나도 가능|자격|대상|조건|혜택|지원 내용|얼마");
+    private static final String CLARIFY = "어떤 공고가 궁금하세요?";
+    private static final String NEXT = "이 공고에 대해";
+    private static final Pattern FOLLOW_UP = Pattern.compile(
+            "^(그럼|그러면|그리고|혹시|근데|그거|이거|그건|이건|그 공고|이 공고|저도|나도|지금|아직|신청|접수|제출|필요|준비|지원|뭘|뭐|서류|마감|기한|기간|언제|어디|방법|조건|대상|자격|어떻게|혜택|얼마|방문|온라인|증빙|챙겨|가져|직접|끝|가능)");
     private final OfficialNoticeCatalog catalog;
+    private final AnsanChatSearch search;
+    private final OllamaIntent intent;
 
-    NoticeQuestions(OfficialNoticeCatalog catalog) {
+    NoticeQuestions(OfficialNoticeCatalog catalog, OllamaIntent intent, AnsanChatSearch search) {
+        this.search = search;
         this.catalog = catalog;
+        this.intent = intent;
     }
 
     record Answer(String text, UUID versionId) {}
 
-    Optional<Answer> answer(String input, ConsultationMessage last) {
+    Optional<Answer> answer(String input, List<ConsultationMessage> history) {
         String text = input.strip();
-        if (!isQuestion(text)) return Optional.empty();
-        List<Notice> notices = catalog.notices();
+        var last = history.isEmpty() ? null : history.get(history.size() - 1);
+        var results = search.answer(text, last);
+        if (results.isPresent()) return results.map(answer -> new Answer(answer, null));
+        boolean pending = last != null && last.getRole() == ConsultationMessage.Role.ASSISTANT
+                && last.getContent().startsWith(CLARIFY);
+        var notices = catalog.notices();
+        if (text.matches(".*다른\\s*(공고|지원|제도).*")) return clarify(notices);
         List<Notice> matches = notices.stream().filter(n -> text.startsWith("[" + n.title() + "]")).toList();
         if (matches.isEmpty() && text.startsWith("[")) {
             return Optional.of(new Answer("해당 공고를 확인할 수 없어요. 맞춤 공고에서 최신 공고를 다시 선택해주세요.", null));
         }
+        if (matches.isEmpty()) matches = notices.stream().filter(n -> mentions(text, n.title())).toList();
+        String question = text;
+        if (matches.size() > 1) return clarify(matches);
         if (matches.isEmpty()) {
-            matches = notices.stream().filter(n -> mentions(text, n.title())).toList();
-        }
-        if (matches.isEmpty() && last != null && last.getRole() == ConsultationMessage.Role.ASSISTANT
-                && SHORT_FOLLOW_UP.matcher(text).matches()) {
-            matches = notices.stream().filter(n -> n.versionId().equals(last.getNoticeVersionId())).toList();
-        }
-        if (matches.size() != 1) {
-            return Optional.of(new Answer("어떤 공고가 궁금하세요? 맞춤 공고에서 ‘이 공고에 질문하기’를 열거나 공고명과 함께 질문해주세요.", null));
+            UUID current = currentNotice(history);
+            if (current != null && text.matches("(고마워|감사|알겠|네|응|좋아|오케이|ㅇㅋ)[요습니다.!~ ]*")) {
+                return Optional.of(new Answer("더 궁금한 점이 있으면 아래에서 골라주세요. 다른 공고 이름을 말씀하셔도 돼요.", current));
+            }
+            if (current == null || !FOLLOW_UP.matcher(text).find()) {
+                return isQuestion(text) ? clarify(notices) : Optional.empty();
+            }
+            var selected = notices.stream().filter(n -> n.versionId().equals(current)).findFirst();
+            if (selected.isEmpty()) return clarify(notices);
+            matches = List.of(selected.get());
+            if (!isQuestion(text)) {
+                question = switch (intent.question(text, selected.get().title())) {
+                    case DEADLINE -> "마감";
+                    case DOCUMENTS -> "서류";
+                    case METHOD -> "방법";
+                    case TARGET -> "자격";
+                    case OTHER -> "";
+                };
+                if (question.isEmpty()) return Optional.of(new Answer(NEXT + " 마감일, 준비 서류, 신청 방법, 지원 대상을 물어보세요.", current));
+            }
+        } else if (pending && (!isQuestion(text) || text.endsWith("]")) && history.size() >= 2) {
+            question = history.get(history.size() - 2).getContent();
+        } else if (!isQuestion(text) && !text.matches(".*(노인\\s*일자리|면접\\s*(복장|정장)|자립생활|정착금|알려|궁금|설명|상세).*")
+                && !text.startsWith("[")) {
+            return Optional.empty();
         }
         var notice = matches.get(0);
-        String question = text.replace("[" + notice.title() + "]", "").replace(notice.title(), "");
+        question = question.replace("[" + notice.title() + "]", "").replace(notice.title(), "");
+        if (!isQuestion(question)) question = "지원 대상";
         String reply = "[" + notice.title() + "]\n" + describe(notice, question);
         if (reply.length() > 1900) reply = reply.substring(0, 1900) + "…\n전체 내용은 공고 상세에서 확인해주세요.";
         return Optional.of(new Answer(reply, notice.versionId()));
+    }
+
+    private UUID currentNotice(List<ConsultationMessage> history) {
+        for (int i = history.size() - 1; i >= Math.max(0, history.size() - 10); i--) {
+            var message = history.get(i);
+            if (message.getRole() != ConsultationMessage.Role.ASSISTANT) continue;
+            if (message.getNoticeVersionId() != null) return message.getNoticeVersionId();
+            if (message.getContent().startsWith(CLARIFY) || message.getContent().startsWith(AnsanChatSearch.HEADING) || message.getContent().equals(LocalFollowUp.RENT)) break;
+        }
+        return null;
+    }
+
+    private Optional<Answer> clarify(List<Notice> notices) {
+        String choices = notices.stream().map(Notice::title).limit(6).collect(Collectors.joining("\n· "));
+        return Optional.of(new Answer(CLARIFY + " 이름만 알려주셔도 돼요.\n· " + choices, null));
     }
 
     private boolean isQuestion(String text) {

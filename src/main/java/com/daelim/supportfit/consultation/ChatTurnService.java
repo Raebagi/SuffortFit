@@ -80,20 +80,18 @@ class ChatTurnService {
         UUID noticeVersionId = null;
         try {
             var profile = ageProfile.summary(id, token);
+            var guidance = housing == null ? questions.answer(user.getContent(), history) : java.util.Optional.<NoticeQuestions.Answer>empty();
             if (housing != null) {
                 answer = housing.acknowledgement();
+            } else if (guidance.isPresent()) {
+                answer = guidance.get().text();
+                noticeVersionId = guidance.get().versionId();
             } else if (profile.region() == null || "PROPOSED".equals(profile.region().state())) {
-                answer = "먼저 아래에서 거주 지역을 확인해주세요. 다음으로 출생연도를 확인하고 관련 공고를 함께 보여드릴게요.";
+                answer = "거주 지역을 아래에서 선택해주세요. 출생연도까지 확인하면 맞춤 공고를 찾아드릴게요.";
             } else if (profile.age().state() == null || "PROPOSED".equals(profile.age().state())) {
-                answer = "아래에서 출생연도를 확인해주세요. 잘 모르시면 건너뛰고 공고를 볼 수 있어요.";
+                answer = "태어난 해를 아래에서 확인해주세요. 건너뛰고 공고를 살펴볼 수도 있어요.";
             } else {
-                var guidance = questions.answer(user.getContent(), last);
-                if (guidance.isPresent()) {
-                    answer = guidance.get().text();
-                    noticeVersionId = guidance.get().versionId();
-                } else {
-                    answer = assistant.next(history, user.getContent(), !profile.interests().isEmpty(), housingAnswered);
-                }
+                answer = assistant.next(history, user.getContent(), !profile.interests().isEmpty(), housingAnswered);
             }
         } catch (ProcessingTimeout timeout) {
             if (key != null && previous == null) {

@@ -30,6 +30,7 @@ class OllamaIntentTests {
             for (String sensitive : List.of("연락은 test@example.invalid 로 주세요", "010-0000-0000 입니다",
                     "９００１０１－１００００００", "계좌는 따로 드릴게요", "저는 가나람입니다. 방값이 걱정돼요")) {
                 assertThat(intent.classify(sensitive)).isEqualTo(OllamaIntent.Topic.OTHER);
+                assertThat(intent.question(sensitive, "공고")).isEqualTo(OllamaIntent.Question.OTHER);
                 assertThat(received.get()).isNull();
             }
             var followUp = new LocalFollowUp(intent);
@@ -40,6 +41,9 @@ class OllamaIntentTests {
             assertThat(payload.path("stream").asBoolean()).isFalse();
             content.set("{\"topic\":\"HOUSING\",\"url\":\"https://example.invalid/apply\"}");
             assertThat(followUp.next(List.of(),input,false,false)).doesNotContain("example.invalid").isNotEqualTo(LocalFollowUp.RENT);
+            content.set("{\"topic\":\"DOCUMENTS\"}");
+            assertThat(intent.question("따로 낼 게 있나요?", "노인일자리")).isEqualTo(OllamaIntent.Question.DOCUMENTS);
+            assertThat(received.get()).contains("노인일자리").doesNotContain(input);
             content.set("invalid reply");
             assertThat(followUp.next(List.of(),input,false,false)).contains("어떤 지원");
         } finally { server.stop(0); }
