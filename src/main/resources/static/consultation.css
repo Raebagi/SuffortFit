@@ -208,3 +208,6 @@ input[type=checkbox] { width: 20px; height: 20px; vertical-align: middle; }
 #match-facts { margin: 3px 0 0; font-weight: 650; word-break: keep-all; }
 #match-profile button { background: white; border: 1px solid #c6b9f6; font-size: .9rem; }
 .no-current-notice { padding: 16px; background: white; border-radius: 12px; word-break: keep-all; }
+
+.notice-questions button { margin: 4px 6px 4px 0; font-size: .95rem; }
+.notice-questions button:hover { background: #dcd6ff; }

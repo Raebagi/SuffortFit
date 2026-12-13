@@ -33,6 +33,14 @@ function noticeDetails(versionId, sessionId = null) {
                 return paragraph;
             }));
             if (!detail.evidence.length) content.textContent = "세부 내용은 원문을 확인해주세요.";
+            if (details.closest("#entries")) {
+                const source = document.createElement("a");
+                source.href = detail.officialUrl;
+                source.target = "_blank";
+                source.rel = "noopener noreferrer";
+                source.textContent = detail.title + " · 공식 원문 ↗";
+                content.prepend(source);
+            }
             const heading = document.createElement("strong");
             heading.textContent = "준비 서류";
             content.append(heading);
@@ -217,6 +225,23 @@ async function showPreparationProgress(content, sessionId, versionId, kind) {
 }
 
 let noticeRequest = 0;
+function noticeQuestions(notice) {
+    const panel = document.createElement("details");
+    panel.className = "notice-questions";
+    const summary = document.createElement("summary");
+    summary.textContent = "이 공고에 질문하기";
+    panel.append(summary);
+    for (const question of ["신청 대상은 누구예요?", "언제까지 신청해요?", "준비 서류는요?", "어떻게 신청해요?"]) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "quiet";
+        button.textContent = question;
+        button.onclick = () => sendMessage("[" + notice.title + "] " + question, null, true);
+        panel.append(button);
+    }
+    return panel;
+}
+
 function groupNoticeCards(panel, cards) {
     const current = document.createElement("section");
     const previous = document.createElement("details");
@@ -362,6 +387,7 @@ async function loadNotices() {
                 };
                 article.append(button);
             }
+            if (sessionId && !byId("match-profile").hidden) article.append(noticeQuestions(notice));
             article.append(noticeDetails(notice.versionId, sessionId));
             if (sessionId && interview) {
                 article.append(interviewQuestions(sessionId, interview));
@@ -759,6 +785,11 @@ function append(entry) {
         sender.textContent = "지원핏";
         const group = document.createElement("div");
         group.append(sender, bubble, time);
+        if (entry.noticeVersionId) {
+            const detail = noticeDetails(entry.noticeVersionId, id);
+            detail.querySelector("summary").textContent = "답변 근거와 신청 준비 보기";
+            group.append(detail);
+        }
         if (entry.choices?.length) {
             const choices = document.createElement("div");
             choices.id = "housing-choices";
@@ -804,7 +835,7 @@ byId("composer").onsubmit = async event => {
     event.preventDefault();
     await sendMessage(byId("message").value, null);
 };
-async function sendMessage(content, respondingTo) {
+async function sendMessage(content, respondingTo, preserveDraft = false) {
     byId("official-panel").open = false;
     const sessionId = id;
     const input = byId("message");
@@ -828,7 +859,7 @@ async function sendMessage(content, respondingTo) {
         progress.hidden = true;
         append(turn);
         append(turn.reply);
-        if (!respondingTo) input.value = "";
+        if (!respondingTo && !preserveDraft) input.value = "";
         byId("notice").textContent = "";
         await refreshProfile();
     } catch (error) {
