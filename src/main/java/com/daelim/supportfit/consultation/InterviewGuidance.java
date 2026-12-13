@@ -57,27 +57,20 @@ class InterviewGuidance {
         }, id);
         var steps = new ArrayList<Step>();
         var reasons = new ArrayList<String>();
-        boolean mismatch = false;
+        var today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul"));
+        Boolean eligible = age.matchesBirthYearRange(today, 18, 39);
+        if ("CONFIRMED".equals(age.state()) && age.ageBasis() == ChatAgeProfile.Basis.INTERNATIONAL
+                && age.years() != null && today.equals(age.ageAsOf())) {
+            eligible = age.years() >= 18 && age.years() <= 39;
+        }
+        if (eligible != null) {
+            answers.put(Field.AGE, eligible ? Answer.YES : Answer.NO);
+            reasons.add("확인한 연령 기준 만 18~39세 조건 " + (eligible ? "충족" : "불일치"));
+        }
+        boolean mismatch = Boolean.FALSE.equals(eligible);
         for (Field field : Field.values()) {
+            if (field == Field.AGE && eligible != null) continue;
             Answer answer = answers.get(field);
-            if (field == Field.AGE && answer == null && age.birthYear() != null) {
-                Boolean eligible = age.matchesBirthYearRange(java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")), 18, 39);
-                if (eligible != null) {
-                    answers.put(field, eligible ? Answer.YES : Answer.NO);
-                    reasons.add("출생연도 기준 만 18~39세 조건 " + (eligible ? "충족" : "불일치"));
-                    mismatch = !eligible;
-                    continue;
-                }
-            }
-            if (field == Field.AGE && answer == null && !mismatch && "CONFIRMED".equals(age.state())
-                    && age.ageBasis() == ChatAgeProfile.Basis.INTERNATIONAL && age.years() != null
-                    && java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).equals(age.ageAsOf())) {
-                boolean eligible = age.years() >= 18 && age.years() <= 39;
-                answers.put(field, eligible ? Answer.YES : Answer.NO);
-                reasons.add(eligible ? "오늘 확인한 만 나이가 18~39세 범위입니다." : "오늘 확인한 만 나이가 18~39세 범위를 벗어납니다.");
-                mismatch = !eligible;
-                continue;
-            }
             if (mismatch && answer == null) continue;
             steps.add(new Step(field, field.question, answer));
             if (answer == null) break;
