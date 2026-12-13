@@ -268,3 +268,14 @@ CREATE TABLE chat_send_window (
     started_at timestamp with time zone NOT NULL,
     sends integer NOT NULL CHECK (sends > 0)
 );
+
+CREATE TABLE ansan_notice_index (
+    board varchar(8) NOT NULL,
+    notice_number varchar(12) NOT NULL,
+    published_on date NOT NULL,
+    title text NOT NULL,
+    search_title text NOT NULL,
+    collected_at timestamp with time zone NOT NULL,
+    PRIMARY KEY (board, notice_number)
+);
+CREATE INDEX ansan_notice_date ON ansan_notice_index(published_on DESC, notice_number DESC);

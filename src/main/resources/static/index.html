@@ -1,8 +1,31 @@
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>상담 대화 · 지원핏</title><link rel="stylesheet" href="/consultation.css"><script src="/rent-review.js" defer></script><script src="/chat.js" defer></script></head>
+<title>상담 대화 · 지원핏</title><link rel="stylesheet" href="/consultation.css"><script src="/rent-review.js" defer></script><script src="/chat.js" defer></script><script src="/ansan-search.js" defer></script></head>
 <body>
-<header><div class="brand"><span class="logo" aria-hidden="true">핏</span>지원핏</div><span class="sub">개인 지원 상담</span></header>
+<header><div class="brand"><span class="logo" aria-hidden="true">핏</span>지원핏</div><span class="sub">개인 지원 상담</span>
+  <button class="quiet" id="open-ansan" type="button" aria-haspopup="dialog">안산 공고 검색</button>
+</header>
+<dialog id="ansan-search" aria-labelledby="ansan-heading">
+  <div class="ansan-heading">
+    <h2 id="ansan-heading">안산시청 공고 검색</h2>
+    <form method="dialog"><button class="quiet">닫기</button></form>
+  </div>
+  <p id="ansan-coverage"></p>
+  <form id="ansan-query">
+    <label>게시판<select id="ansan-board"><option value="">전체 게시판</option></select></label>
+    <label>제목 검색<input type="search" id="ansan-keyword" placeholder="예: 청년, 월세, 장학금" maxlength="80"></label>
+    <button>검색</button>
+  </form>
+  <p id="ansan-count" role="status"></p>
+  <ul id="ansan-results"></ul>
+  <nav aria-label="공고 검색 페이지" id="ansan-pages" hidden>
+    <button type="button" class="quiet" id="ansan-prev">이전</button>
+    <span id="ansan-page"></span>
+    <button type="button" class="quiet" id="ansan-next">다음</button>
+  </nav>
+  <p>등록일과 제목을 제공해요. 접수 기간과 신청 조건은 안산시청 원문에서 확인해주세요.</p>
+  <a href="https://www.ansan.go.kr/www/common/bbs/selectPageListBbs.do?bbs_code=WWW13" target="_blank" rel="noopener noreferrer">안산시청 고시·공고 원문 ↗</a>
+</dialog>
 <main>
   <aside aria-label="상담 도구">
   <button id="tools-toggle" type="button" aria-controls="tools" aria-expanded="false">내 상담 도구 <span aria-hidden="true">⌄</span></button>

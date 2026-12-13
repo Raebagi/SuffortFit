@@ -29,5 +29,6 @@ dependencies {
 }
 
 tasks.named('test') {
+    systemProperty 'supportfit.ansan.directory', layout.buildDirectory.dir('test-ansan').get().asFile.absolutePath
     useJUnitPlatform()
 }
