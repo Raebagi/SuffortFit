@@ -39,6 +39,16 @@
         }
     }
 
+    function renderComparison(item, conditions) {
+        const year = Number(new Intl.DateTimeFormat("en", {year:"numeric", timeZone:"Asia/Seoul"}).format(new Date()));
+        const notes = compareNoticeConditions(conditions, comparisonProfile, year);
+        if (!notes.length) return;
+        const summary = document.createElement("p");
+        summary.className = "fit-summary";
+        summary.textContent = notes.join(" · ");
+        item.append(summary);
+    }
+
     async function search(nextPage) {
         const sequence = ++requestId;
         const params = new URLSearchParams({query:currentQuery, page:nextPage});
@@ -67,6 +77,7 @@
                 link.textContent = notice.title + " ↗";
                 item.append(meta, link);
                 if (notice.candidate) {
+                    renderComparison(item, notice.conditions);
                     const detail = document.createElement("details");
                     const summary = document.createElement("summary");
                     summary.textContent = "지원사업 후보 · 본문 확인 " + new Date(notice.checkedAt).toLocaleDateString("ko-KR");
@@ -95,9 +106,17 @@
         }
     }
 
-    async function openSearch(query = "") {
+    async function openSearch(query = "", compare = false) {
         const sequence = ++requestId;
-        candidates.checked = false;
+        candidates.checked = compare;
+        const context = element("context");
+        const facts = [];
+        if (comparisonProfile?.region?.state === "CONFIRMED") facts.push(comparisonProfile.region.region === "ANSAN" ? "안산시" : "안산 외 지역");
+        const age = comparisonProfile?.age;
+        if (age?.state === "CONFIRMED" && Number.isInteger(age.birthYear)) facts.push(age.birthYear + "년생");
+        context.textContent = facts.length
+            ? facts.join(" · ") + " 기준으로 일부 조건을 비교해요. 최종 자격은 원문을 확인하세요."
+            : "지원사업 후보는 본문에서 자동 분류했어요.";
         dialog.showModal();
         keyword.value = query;
         keyword.focus();
@@ -131,6 +150,7 @@
         }
     }
 
+    document.getElementById("compare-ansan").onclick = () => openSearch("", true);
     document.getElementById("open-ansan").onclick = () => openSearch();
     document.addEventListener("ansan-search", event => openSearch(event.detail));
     dialog.onclose = () => { requestId++; };

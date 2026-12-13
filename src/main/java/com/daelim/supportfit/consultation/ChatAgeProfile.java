@@ -83,9 +83,9 @@ class ChatAgeProfile {
     record Housing(String state, String value) {}
     record Summary(View age, Housing housing, java.util.List<InterestProfile.Field> interests, RegionProfile.View region,
                    java.time.Instant expiresAt) {
-        public SampleRecommendation getSampleRecommendation() { return SampleRecommendation.evaluate(this); }
+        SampleRecommendation getSampleRecommendation() { return SampleRecommendation.evaluate(this); }
 
-        public java.util.List<SampleRecommendation> getMatchingSamples() {
+        java.util.List<SampleRecommendation> getMatchingSamples() {
             return java.util.stream.Stream.of(getSampleRecommendation(), SampleRecommendation.employment(this))
                     .filter(sample -> interests.isEmpty() || interests.contains(sample.category()))
                     .toList();
