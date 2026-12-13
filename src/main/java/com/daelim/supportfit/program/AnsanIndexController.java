@@ -17,8 +17,9 @@ class AnsanIndexController {
     @GetMapping
     AnsanNoticeIndex.Page search(@RequestParam(defaultValue = "") @Size(max = 80) String query,
                                  @RequestParam(required = false) AnsanNoticeIndex.Board board,
-                                 @RequestParam(defaultValue = "1") @Min(1) int page) {
-        return index.search(query, board, page, 10);
+                                 @RequestParam(defaultValue = "1") @Min(1) int page,
+                                 @RequestParam(defaultValue = "false") boolean candidatesOnly) {
+        return index.search(query, board, page, 10, candidatesOnly);
     }
 
     @GetMapping("/coverage")
