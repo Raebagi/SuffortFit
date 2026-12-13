@@ -760,6 +760,7 @@ function jsonPost(body) {
     return {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)};
 }
 function append(entry) {
+    byId("next-questions")?.remove();
     byId("housing-choices")?.remove();
     const date = new Date(entry.createdAt);
     const day = dateFormat.format(date);
@@ -789,6 +790,28 @@ function append(entry) {
             const detail = noticeDetails(entry.noticeVersionId, id);
             detail.querySelector("summary").textContent = "답변 근거와 신청 준비 보기";
             group.append(detail);
+        }
+        const search = entry.content.match(/^안산시청 제목 검색 · (.+)/);
+        const titles = entry.content.startsWith("어떤 공고가 궁금하세요?") ? entry.content.split("\n· ").slice(1) : [];
+        if (entry.noticeVersionId || search || titles.length) {
+            const actions = document.createElement("div");
+            actions.id = "next-questions";
+            actions.className = "notice-questions";
+            const range = entry.content.match(/\n(\d+)건 중 \d+~(\d+)번째/);
+            const searchActions = ["전체 결과와 원문 보기"];
+            if (range && Number(range[1]) > Number(range[2])) searchActions.push("더 보여줘");
+            const labels = titles.length ? titles : search ? searchActions : ["지원 대상은요?", "마감은요?", "준비 서류는요?", "신청 방법은요?", "다른 공고"];
+            for (const label of labels) {
+                const button = document.createElement("button");
+                button.type = "button";
+                button.className = "quiet";
+                button.textContent = label;
+                button.onclick = () => search && label === searchActions[0]
+                    ? document.dispatchEvent(new CustomEvent("ansan-search", {detail: search[1]}))
+                    : sendMessage(titles.length ? "[" + label + "]" : label, null, true);
+                actions.append(button);
+            }
+            group.append(actions);
         }
         if (entry.choices?.length) {
             const choices = document.createElement("div");
