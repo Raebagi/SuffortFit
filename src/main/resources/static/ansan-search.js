@@ -58,6 +58,57 @@
         return response.json();
     }
 
+    async function rankedResults(params, current) {
+        const first = await fetchPage(params, 1);
+        if (!current()) return;
+        const rows = [...first.results];
+        for (let n = 2; n <= Math.ceil(first.total / first.size); n++) {
+            const more = await fetchPage(params, n);
+            if (!current()) return;
+            if (more.total !== first.total) throw new Error();
+            rows.push(...more.results);
+        }
+        if (new Set(rows.map(item => item.url)).size !== first.total) throw new Error();
+        const year = Number(new Intl.DateTimeFormat("en", {year:"numeric", timeZone:"Asia/Seoul"}).format(new Date()));
+        return {...first, results:orderCandidates(rows, comparisonProfile, year)};
+    }
+
+    function startConsultation(notice) {
+        if (sending) return;
+        if (dialog.open) dialog.close();
+        sendMessage("[" + notice.title + "] 내 조건 확인해줘", null, true);
+    }
+
+    document.addEventListener("chat-candidates", async () => {
+        const panel = document.getElementById("chat-candidates");
+        if (!panel || !comparisonProfile) return;
+        panel.textContent = "조건을 비교하고 있어요.";
+        try {
+            const data = await rankedResults(new URLSearchParams({candidatesOnly:"true"}), () => panel.isConnected);
+            if (!data || !panel.isConnected) return;
+            const picks = data.results.filter(n => n.fit.priority > 0 && n.conditions.some(c => c.field !== "AGE")).slice(0, 3);
+            panel.textContent = picks.length ? "접수 여부와 세부 조건은 원문에서 확인해주세요." : "지금 대화로 확인할 수 있는 후보가 없어요.";
+            for (const notice of picks) {
+                const button = document.createElement("button");
+                button.type = "button";
+                button.className = "quiet";
+                button.textContent = notice.title;
+                button.onclick = () => startConsultation(notice);
+                panel.append(button);
+                renderComparison(panel, notice);
+            }
+        } catch {
+            panel.textContent = "후보를 불러오지 못했어요. 아래에서 다시 조회해주세요.";
+        }
+        if (!panel.isConnected) return;
+        const all = document.createElement("button");
+        all.type = "button";
+        all.textContent = "전체 후보 비교";
+        all.onclick = () => openSearch("", true);
+        panel.append(all);
+        panel.scrollIntoView({block:"nearest"});
+    });
+
     // Rank before pagination. Never present a partially sorted page as a global ranking.
     async function results(params, nextPage, sequence) {
         const personalized = candidates.checked && (comparisonProfile?.region?.state === "CONFIRMED"
@@ -65,18 +116,9 @@
         element("order-label").hidden = !personalized;
         if (!personalized || order.value === "latest") return fetchPage(params, nextPage);
         if (!ranked) {
-            const first = await fetchPage(params, 1);
-            if (sequence !== requestId) return;
-            const rows = [...first.results];
-            for (let n = 2; n <= Math.ceil(first.total / first.size); n++) {
-                const more = await fetchPage(params, n);
-                if (sequence !== requestId) return;
-                if (more.total !== first.total) throw new Error();
-                rows.push(...more.results);
-            }
-            if (new Set(rows.map(item => item.url)).size !== first.total) throw new Error();
-            const year = Number(new Intl.DateTimeFormat("en", {year:"numeric", timeZone:"Asia/Seoul"}).format(new Date()));
-            ranked = {...first, results:orderCandidates(rows, comparisonProfile, year)};
+            const data = await rankedResults(params, () => sequence === requestId);
+            if (!data || sequence !== requestId) return;
+            ranked = data;
         }
         const start = (nextPage - 1) * ranked.size;
         return {...ranked, page:nextPage, results:ranked.results.slice(start, start + ranked.size)};
@@ -129,11 +171,7 @@
                         ask.type = "button";
                         ask.className = "quiet";
                         ask.textContent = "대화로 조건 확인";
-                        ask.onclick = () => {
-                            if (sending) return;
-                            dialog.close();
-                            sendMessage("[" + notice.title + "] 내 조건 확인해줘", null, true);
-                        };
+                        ask.onclick = () => startConsultation(notice);
                         item.append(ask);
                     }
                 }

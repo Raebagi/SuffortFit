@@ -246,3 +246,9 @@ input[type=checkbox] { width: 20px; height: 20px; vertical-align: middle; }
 
 .guided-source { display: inline-block; margin: 5px 0 8px 10px; font-size: .86rem; }
 #guided-choices button { padding-inline: 10px; }
+
+#ansan-order-label:not([hidden]) { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+#ansan-order { min-height: 40px; }
+#chat-candidates { margin: 10px 0; font-size: .9rem; line-height: 1.55; }
+#chat-candidates button { display: block; max-width: 100%; text-align: left; white-space: normal; margin-top: 12px; }
+#chat-candidates .fit-summary { margin: 4px 0; color: #47319d; }

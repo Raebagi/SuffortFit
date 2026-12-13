@@ -719,6 +719,7 @@ function jsonPost(body) {
 function append(entry) {
     byId("next-questions")?.remove();
     byId("guided-choices")?.remove();
+    byId("chat-candidates")?.remove();
     byId("housing-choices")?.remove();
     const date = new Date(entry.createdAt);
     const day = dateFormat.format(date);
@@ -770,6 +771,12 @@ function append(entry) {
                 actions.append(button);
             }
             group.append(actions);
+        }
+        if (entry.showCandidates) {
+            const suggestions = document.createElement("div");
+            suggestions.id = "chat-candidates";
+            suggestions.setAttribute("aria-live", "polite");
+            group.append(suggestions);
         }
         if (entry.candidateUrl) {
             const source = document.createElement("a");
@@ -852,6 +859,7 @@ async function sendMessage(content, respondingTo, preserveDraft = false) {
         if (!respondingTo && !preserveDraft) input.value = "";
         byId("notice").textContent = "";
         await refreshProfile();
+        if (turn.reply.showCandidates) document.dispatchEvent(new Event("chat-candidates"));
     } catch (error) {
         report(error);
         if (pendingTurn && error instanceof TypeError) byId("notice").textContent = "전송 결과를 확인하지 못했습니다. 같은 메시지나 선택지를 다시 보내세요.";
@@ -891,6 +899,10 @@ async function restore() {
         history.forEach(append);
         showChat(true);
         await refreshProfile();
+        if (byId("chat-candidates")) {
+            byId("official-panel").open = false;
+            document.dispatchEvent(new Event("chat-candidates"));
+        }
         byId("notice").textContent = "";
     } catch (error) {
         if (id === sessionId) {

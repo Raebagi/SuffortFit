@@ -87,10 +87,15 @@ class ChatTurnService {
         UUID noticeVersionId = null;
         try {
             var profile = ageProfile.summary(id, token);
-            guided = housing == null ? followUp.answer(user.getContent(), history, profile) : null;
-            var guidance = housing == null && guided == null ? questions.answer(user.getContent(), history) : java.util.Optional.<NoticeQuestions.Answer>empty();
+            boolean recommend = housing == null && CandidateRequest.matches(user.getContent())
+                    && ("CONFIRMED".equals(profile.age().state())
+                    || (profile.region() != null && "CONFIRMED".equals(profile.region().state())));
+            guided = housing == null && !recommend ? followUp.answer(user.getContent(), history, profile) : null;
+            var guidance = housing == null && !recommend && guided == null ? questions.answer(user.getContent(), history) : java.util.Optional.<NoticeQuestions.Answer>empty();
             if (housing != null) {
                 answer = housing.acknowledgement();
+            } else if (recommend) {
+                answer = CandidateRequest.REPLY;
             } else if (guided != null) {
                 answer = guided.text();
             } else if (guidance.isPresent()) {
