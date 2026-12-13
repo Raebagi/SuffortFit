@@ -298,7 +298,15 @@ async function loadNotices() {
             article.dataset.searchText = [notice.title, notice.agency].join(" ").normalize("NFC").toLocaleLowerCase("ko-KR");
             const link = document.createElement("a");
             link.href = notice.officialUrl;
-            link.textContent = notice.title + " · 원문 보기";
+            link.textContent = "공식 원문 ↗";
+            link.setAttribute("aria-label", notice.title + " 공식 원문 새 창에서 열기");
+            const meta = document.createElement("div");
+            meta.className = "notice-meta";
+            const recruitment = document.createElement("strong");
+            recruitment.textContent = notice.status;
+            meta.append(recruitment, link);
+            const title = document.createElement("h4");
+            title.textContent = notice.title;
             link.target = "_blank";
             link.rel = "noopener noreferrer";
             const period = document.createElement("p");
@@ -307,10 +315,10 @@ async function loadNotices() {
                 UNAVAILABLE: "공식 사이트에 연결하지 못했습니다.",
                 UNREADABLE: "원문에서 공고 번호와 신청 기간을 확인할 수 없었습니다."
             }[notice.periodCheckResult];
-            period.textContent = notice.status + (warning ? " · 기존 확인 기간 " : " · ") + (notice.start ?? "시작일 확인 필요") + " ~ " + (notice.end ?? "종료일 미정");
+            period.textContent = (warning ? "기존 확인 기간 " : "신청 기간 ") + (notice.start ?? "시작일 확인 필요") + " ~ " + (notice.end ?? "종료일 미정");
             const source = document.createElement("small");
             source.textContent = notice.agency + " · 원문 확인 " + new Date(notice.verifiedAt).toLocaleString("ko-KR", {timeZone:"Asia/Seoul"}) + " (한국시간)";
-            article.append(link, period, source);
+            article.append(meta, title, period, source);
             if (assessment) {
                 const evaluation = document.createElement("div");
                 evaluation.className = "personal-assessment";
@@ -322,7 +330,9 @@ async function loadNotices() {
                     item.textContent = reason;
                     reasonList.append(item);
                 }
-                evaluation.append(status, reasonList);
+                evaluation.append(status);
+                if (reasonList.childElementCount) evaluation.append(reasonList);
+                else if (interview?.steps.length) evaluation.append(" · 아래 면접 지원 질문에 답해주세요.");
                 article.append(evaluation);
             }
             if (warning) {
@@ -489,6 +499,7 @@ async function saveRegion(region) {
         options.method = "PATCH";
         await request("/chat/" + id + "/region", options);
         await refreshProfile();
+        if (!byId("age-review").hidden) byId("age-years").focus();
         byId("notice").textContent = "지역 선택을 반영했습니다.";
     } catch (error) { report(error); }
     finally { controls.forEach(button => button.disabled = false); }
@@ -542,6 +553,11 @@ async function refreshProfile() {
     const ageReviewed = ["CONFIRMED", "SKIPPED"].includes(profile.age.state);
     byId("age-review").hidden = !regionPrompt.hidden || ageReviewed;
     const step = !regionPrompt.hidden ? 0 : ageReviewed ? 2 : 1;
+    const regionText = {ANSAN:"안산시", OTHER:"그 외 지역", SKIP:"지역 선택 건너뜀"}[profile.region?.region];
+    const prompt = byId("profile-prompt");
+    if (step === 0) prompt.textContent = "어디에 살고 계신가요? 거주 지역과 출생연도를 알려주시면 관련 공고를 찾아드려요.";
+    if (step === 1) prompt.textContent = (regionText ?? "거주지 확인 완료") + " · 이제 태어난 해를 네 자리로 입력해주세요.";
+    if (step === 2) prompt.textContent = [regionText, describeAge(profile.age)].filter(Boolean).join(" · ");
     document.querySelectorAll(".journey li").forEach((item, index) => {
         if (index === step) item.setAttribute("aria-current", "step");
         else item.removeAttribute("aria-current");
@@ -599,7 +615,7 @@ async function reviewAge(birthYear) {
         options.method = "PATCH";
         await request("/chat/" + id + "/age", options);
         await refreshProfile();
-        byId("notice").textContent = birthYear === null ? "나이 확인을 건너뛰었습니다." : "선택한 나이 정보를 저장했습니다.";
+        byId("notice").textContent = birthYear === null ? "나이 확인을 건너뛰었습니다." : "출생연도를 저장했습니다.";
     } catch (error) { report(error); }
 }
 byId("age-review").onsubmit = event => {
@@ -624,7 +640,7 @@ byId("tools-toggle").onclick = event => {
 function showChat(active) {
     byId("welcome").hidden = active;
     byId("thread").hidden = !active;
-    byId("official-heading").textContent = active ? "내 상담 정보로 찾은 공식 공고" : "공식 공고 확인";
+    byId("official-heading").textContent = active ? "내 상담 정보로 찾은 공식 공고" : "공식 공고 미리 보기";
     byId("show-prepared").hidden = !active;
     byId("prepared-status").value = "";
     byId("prepared-empty").hidden = true;
@@ -716,7 +732,7 @@ function append(entry) {
         row.append(time, bubble);
     } else {
         const sender = document.createElement("strong");
-        sender.textContent = "지원핏 · 연습 상담";
+        sender.textContent = "지원핏";
         const group = document.createElement("div");
         group.append(sender, bubble, time);
         if (entry.choices?.length) {
@@ -748,7 +764,7 @@ byId("consent").onsubmit = async event => {
         showChat(true);
         await refreshProfile();
         byId("notice").textContent = "";
-        byId("message").focus();
+        byId("region-confirm").querySelector("button").focus();
     } catch (error) { report(error); }
     finally { byId("start").disabled = false; }
 };
