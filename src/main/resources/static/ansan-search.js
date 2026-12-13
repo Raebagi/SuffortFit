@@ -4,10 +4,12 @@
     const keyword = element("keyword");
     const board = element("board");
     const candidates = element("candidates");
+    const order = element("order");
     const count = element("count");
     const list = element("results");
     let requestId = 0;
     let page = 1;
+    let ranked = null;
     let currentQuery = "";
     let currentBoard = "";
 
@@ -39,14 +41,88 @@
         }
     }
 
-    function renderComparison(item, conditions) {
+    function renderComparison(item, notice) {
         const year = Number(new Intl.DateTimeFormat("en", {year:"numeric", timeZone:"Asia/Seoul"}).format(new Date()));
-        const notes = compareNoticeConditions(conditions, comparisonProfile, year);
+        const notes = notice.fit?.notes ?? compareNoticeConditions(notice.conditions, comparisonProfile, year);
         if (!notes.length) return;
         const summary = document.createElement("p");
         summary.className = "fit-summary";
         summary.textContent = notes.join(" · ");
         item.append(summary);
+    }
+
+    async function fetchPage(params, number) {
+        params.set("page", number);
+        const response = await fetch("/api/v1/ansan-notices?" + params, {cache:"no-store"});
+        if (!response.ok) throw new Error();
+        return response.json();
+    }
+
+    async function rankedResults(params, current) {
+        const first = await fetchPage(params, 1);
+        if (!current()) return;
+        const rows = [...first.results];
+        for (let n = 2; n <= Math.ceil(first.total / first.size); n++) {
+            const more = await fetchPage(params, n);
+            if (!current()) return;
+            if (more.total !== first.total) throw new Error();
+            rows.push(...more.results);
+        }
+        if (new Set(rows.map(item => item.url)).size !== first.total) throw new Error();
+        const year = Number(new Intl.DateTimeFormat("en", {year:"numeric", timeZone:"Asia/Seoul"}).format(new Date()));
+        const today = new Intl.DateTimeFormat("sv-SE", {timeZone:"Asia/Seoul"}).format(new Date());
+        return {...first, results:orderCandidates(rows, comparisonProfile, year, today)};
+    }
+
+    function startConsultation(notice) {
+        if (sending) return;
+        if (dialog.open) dialog.close();
+        sendMessage("[" + notice.title + "] 내 조건 확인해줘", null, true);
+    }
+
+    document.addEventListener("chat-candidates", async () => {
+        const panel = document.getElementById("chat-candidates");
+        if (!panel || !comparisonProfile) return;
+        panel.textContent = "조건을 비교하고 있어요.";
+        try {
+            const data = await rankedResults(new URLSearchParams({candidatesOnly:"true"}), () => panel.isConnected);
+            if (!data || !panel.isConnected) return;
+            const picks = data.results.filter(n => n.fit.priority > 0 && n.conditions.some(c => c.field !== "AGE")).slice(0, 3);
+            panel.textContent = picks.length ? "접수 여부와 세부 조건은 원문에서 확인해주세요." : "지금 대화로 확인할 수 있는 후보가 없어요.";
+            for (const notice of picks) {
+                const button = document.createElement("button");
+                button.type = "button";
+                button.className = "quiet";
+                button.textContent = notice.title;
+                button.onclick = () => startConsultation(notice);
+                panel.append(button);
+                renderComparison(panel, notice);
+            }
+        } catch {
+            panel.textContent = "후보를 불러오지 못했어요. 아래에서 다시 조회해주세요.";
+        }
+        if (!panel.isConnected) return;
+        const all = document.createElement("button");
+        all.type = "button";
+        all.textContent = "전체 후보 비교";
+        all.onclick = () => openSearch("", true);
+        panel.append(all);
+        panel.scrollIntoView({block:"nearest"});
+    });
+
+    // Rank before pagination. Never present a partially sorted page as a global ranking.
+    async function results(params, nextPage, sequence) {
+        const personalized = candidates.checked && (comparisonProfile?.region?.state === "CONFIRMED"
+            || (comparisonProfile?.age?.state === "CONFIRMED" && Number.isInteger(comparisonProfile.age.birthYear)));
+        element("order-label").hidden = !personalized;
+        if (!personalized || order.value === "latest") return fetchPage(params, nextPage);
+        if (!ranked) {
+            const data = await rankedResults(params, () => sequence === requestId);
+            if (!data || sequence !== requestId) return;
+            ranked = data;
+        }
+        const start = (nextPage - 1) * ranked.size;
+        return {...ranked, page:nextPage, results:ranked.results.slice(start, start + ranked.size)};
     }
 
     async function search(nextPage) {
@@ -58,9 +134,7 @@
         list.replaceChildren();
         element("pages").hidden = true;
         try {
-            const response = await fetch("/api/v1/ansan-notices?" + params, {cache:"no-store"});
-            if (!response.ok) throw new Error();
-            const data = await response.json();
+            const data = await results(params, nextPage, sequence);
             if (sequence !== requestId) return;
             page = data.page;
             const pages = Math.ceil(data.total / data.size);
@@ -69,7 +143,7 @@
             for (const notice of data.results) {
                 const item = document.createElement("li");
                 const meta = document.createElement("small");
-                meta.textContent = notice.board + " · " + notice.date;
+                meta.textContent = (notice.fit ? notice.fit.label + " · " : "") + notice.board + " · " + notice.date;
                 const link = document.createElement("a");
                 link.href = notice.url;
                 link.target = "_blank";
@@ -77,7 +151,7 @@
                 link.textContent = notice.title + " ↗";
                 item.append(meta, link);
                 if (notice.candidate) {
-                    renderComparison(item, notice.conditions);
+                    renderComparison(item, notice);
                     const detail = document.createElement("details");
                     const summary = document.createElement("summary");
                     summary.textContent = "지원사업 후보 · 본문 확인 " + new Date(notice.checkedAt).toLocaleDateString("ko-KR");
@@ -98,11 +172,7 @@
                         ask.type = "button";
                         ask.className = "quiet";
                         ask.textContent = "대화로 조건 확인";
-                        ask.onclick = () => {
-                            if (sending) return;
-                            dialog.close();
-                            sendMessage("[" + notice.title + "] 내 조건 확인해줘", null, true);
-                        };
+                        ask.onclick = () => startConsultation(notice);
                         item.append(ask);
                     }
                 }
@@ -121,6 +191,8 @@
     async function openSearch(query = "", compare = false) {
         const sequence = ++requestId;
         candidates.checked = compare;
+        ranked = null;
+        order.value = "fit";
         const context = element("context");
         const facts = [];
         if (comparisonProfile?.region?.state === "CONFIRMED") facts.push(comparisonProfile.region.region === "ANSAN" ? "안산시" : "안산 외 지역");
@@ -165,13 +237,15 @@
     document.getElementById("compare-ansan").onclick = () => openSearch("", true);
     document.getElementById("open-ansan").onclick = () => openSearch();
     document.addEventListener("ansan-search", event => openSearch(event.detail));
-    dialog.onclose = () => { requestId++; };
+    dialog.onclose = () => { requestId++; ranked = null; list.replaceChildren(); };
     element("query").onsubmit = event => {
         event.preventDefault();
+        ranked = null;
         currentQuery = keyword.value.trim();
         currentBoard = board.value;
         search(1);
     };
+    order.onchange = () => element("query").requestSubmit();
     candidates.onchange = () => element("query").requestSubmit();
     board.onchange = () => element("query").requestSubmit();
     element("prev").onclick = () => search(page - 1);

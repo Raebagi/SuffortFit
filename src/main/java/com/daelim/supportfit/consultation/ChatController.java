@@ -97,6 +97,11 @@ public class ChatController {
     }
     public record TurnResponse(@com.fasterxml.jackson.annotation.JsonUnwrapped Entry user, Entry reply) {}
     public record Entry(UUID id, ConsultationMessage.Role role, String content, Instant createdAt, List<String> choices, UUID noticeVersionId, String candidateUrl) {
+        @com.fasterxml.jackson.annotation.JsonProperty("showCandidates")
+        public boolean showCandidates() {
+            return role == ConsultationMessage.Role.ASSISTANT && CandidateRequest.REPLY.equals(content);
+        }
+
         static Entry from(ConsultationMessage message) {
             var state = message.guided();
             return new Entry(message.getId(), message.getRole(), message.getContent(), message.getCreatedAt(),
