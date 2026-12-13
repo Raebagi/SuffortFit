@@ -19,13 +19,13 @@ class ChatTurnService {
     private final EntityManager entities;
     private final ChatAgeProfile ageProfile;
     private final JdbcTemplate jdbc;
-    private final InterestProfile interests;
+    private final NoticeQuestions questions;
     private final ChatSendLimit sendLimit;
 
     ChatTurnService(ConsultationSessionService sessions, ChatMessages messages, LocalFollowUp assistant,
-            EntityManager entities, ChatAgeProfile ageProfile, JdbcTemplate jdbc, InterestProfile interests, ChatSendLimit sendLimit) {
+            EntityManager entities, ChatAgeProfile ageProfile, JdbcTemplate jdbc, NoticeQuestions questions, ChatSendLimit sendLimit) {
         this.sendLimit = sendLimit;
-        this.interests = interests;
+        this.questions = questions;
         this.sessions = sessions;
         this.messages = messages;
         this.assistant = assistant;
@@ -77,16 +77,23 @@ class ChatTurnService {
         }
         var user = previous == null ? ConsultationMessage.userInput(session, content, time) : previous.user();
         String answer;
+        UUID noticeVersionId = null;
         try {
             var profile = ageProfile.summary(id, token);
             if (housing != null) {
                 answer = housing.acknowledgement();
             } else if (profile.region() == null || "PROPOSED".equals(profile.region().state())) {
-                answer = "먼저 아래에서 거주 지역을 확인해주세요. 다음으로 나이를 확인하고 관련 공고를 함께 보여드릴게요.";
+                answer = "먼저 아래에서 거주 지역을 확인해주세요. 다음으로 출생연도를 확인하고 관련 공고를 함께 보여드릴게요.";
             } else if (profile.age().state() == null || "PROPOSED".equals(profile.age().state())) {
-                answer = "아래에서 나이를 확인해주세요. 잘 모르시면 건너뛰고 공고를 볼 수 있어요.";
+                answer = "아래에서 출생연도를 확인해주세요. 잘 모르시면 건너뛰고 공고를 볼 수 있어요.";
             } else {
-                answer = assistant.next(history, user.getContent(), !interests.read(id).isEmpty(), housingAnswered);
+                var guidance = questions.answer(user.getContent(), last);
+                if (guidance.isPresent()) {
+                    answer = guidance.get().text();
+                    noticeVersionId = guidance.get().versionId();
+                } else {
+                    answer = assistant.next(history, user.getContent(), !profile.interests().isEmpty(), housingAnswered);
+                }
             }
         } catch (ProcessingTimeout timeout) {
             if (key != null && previous == null) {
@@ -97,7 +104,7 @@ class ChatTurnService {
             }
             throw timeout;
         }
-        var reply = ConsultationMessage.reply(session, answer, time.plus(1, ChronoUnit.MICROS));
+        var reply = ConsultationMessage.reply(session, answer, time.plus(1, ChronoUnit.MICROS), noticeVersionId);
         user.markProcessed();
         var savedUser = messages.saveAndFlush(user);
         ageProfile.propose(session, savedUser);
