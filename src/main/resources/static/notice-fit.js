@@ -1,6 +1,12 @@
 // Compare individual expressions only. Distinct clauses can describe different programs.
 function compareNoticeConditions(conditions, profile, year) {
-    if (!profile || !conditions?.length) return [];
+    return assessNotice(conditions, profile, year).notes;
+}
+
+function assessNotice(conditions, profile, year) {
+    if (!profile || !conditions?.length) return {notes:[], priority:0, label:"원문 확인"};
+    let matches = 0;
+    let conflict = false;
     const fields = new Set(conditions.map(c => c.field));
     const notes = [];
     if (fields.has("RESIDENCE")) {
@@ -8,8 +14,12 @@ function compareNoticeConditions(conditions, profile, year) {
         if (region?.state !== "CONFIRMED") notes.push("안산 거주 여부 확인 필요");
         else if (region.region === "ANSAN") {
             const registered = conditions.some(c => c.field === "RESIDENCE" && c.expression.includes("주민등록"));
+            if (!registered) matches++;
             notes.push(registered ? "거주지 일치 · 주민등록지 별도 확인" : "안산 거주 조건과 일치");
-        } else notes.push("입력한 거주지가 안산시와 달라요");
+        } else {
+            conflict = !conditions.some(c => c.field === "RESIDENCE" && /또는|생활권|재학|예외/.test(c.evidence));
+            notes.push("입력한 거주지가 안산시와 달라요");
+        }
     }
     if (fields.has("AGE")) {
         const age = profile.age;
@@ -25,16 +35,29 @@ function compareNoticeConditions(conditions, profile, year) {
                 const [min, max] = bounds;
                 const oldest = year - age.birthYear;
                 const youngest = Math.max(0, oldest - 1);
-                if (oldest < min || youngest > max) notes.push(year + "년 기준 연령 범위 밖");
-                else if (youngest >= min && oldest <= max) notes.push(year + "년 기준 연령 범위 안");
-                else notes.push("생일과 공고 기준일에 따라 달라져요");
+                if (oldest < min || youngest > max) {
+                    conflict = true;
+                    notes.push(year + "년 기준 연령 범위 밖");
+                } else if (youngest >= min && oldest <= max) {
+                    matches++;
+                    notes.push(year + "년 기준 연령 범위 안");
+                } else notes.push("생일과 공고 기준일에 따라 달라져요");
             }
         }
     }
     const missing = {CHILD_MONTHS:"아동 월령", MEDIAN_INCOME:"가구 소득", HOUSING:"무주택 요건", EMPLOYMENT:"취업 상태"};
     const check = Object.keys(missing).filter(key => fields.has(key)).map(key => missing[key]);
     if (check.length) notes.push(check.join("·") + " 확인 필요");
-    return notes;
+    if (conflict) return {notes, priority:-1, label:"입력 정보와 차이 있음"};
+    if (matches) return {notes, priority:matches + 1, label:"일치하는 조건 있음"};
+    return {notes, priority:1, label:"추가 확인"};
+}
+
+// Stable sorting keeps the official publication order when priorities tie.
+function orderCandidates(notices, profile, year) {
+    return notices.map(notice => ({notice, fit:assessNotice(notice.conditions, profile, year)}))
+        .sort((a, b) => b.fit.priority - a.fit.priority)
+        .map(({notice, fit}) => ({...notice, fit}));
 }
 
 function noticeAgeBounds(expression) {
@@ -51,4 +74,4 @@ function noticeAgeBounds(expression) {
     return {이상:[age, Infinity], 초과:[age + 1, Infinity], 이하:[0, age], 미만:[0, age - 1]}[single[2]];
 }
 
-if (typeof module !== "undefined") module.exports = {compareNoticeConditions, noticeAgeBounds};
+if (typeof module !== "undefined") module.exports = {orderCandidates, assessNotice, compareNoticeConditions, noticeAgeBounds};

@@ -4,10 +4,12 @@
     const keyword = element("keyword");
     const board = element("board");
     const candidates = element("candidates");
+    const order = element("order");
     const count = element("count");
     const list = element("results");
     let requestId = 0;
     let page = 1;
+    let ranked = null;
     let currentQuery = "";
     let currentBoard = "";
 
@@ -39,14 +41,45 @@
         }
     }
 
-    function renderComparison(item, conditions) {
+    function renderComparison(item, notice) {
         const year = Number(new Intl.DateTimeFormat("en", {year:"numeric", timeZone:"Asia/Seoul"}).format(new Date()));
-        const notes = compareNoticeConditions(conditions, comparisonProfile, year);
+        const notes = notice.fit?.notes ?? compareNoticeConditions(notice.conditions, comparisonProfile, year);
         if (!notes.length) return;
         const summary = document.createElement("p");
         summary.className = "fit-summary";
         summary.textContent = notes.join(" · ");
         item.append(summary);
+    }
+
+    async function fetchPage(params, number) {
+        params.set("page", number);
+        const response = await fetch("/api/v1/ansan-notices?" + params, {cache:"no-store"});
+        if (!response.ok) throw new Error();
+        return response.json();
+    }
+
+    // Rank before pagination. Never present a partially sorted page as a global ranking.
+    async function results(params, nextPage, sequence) {
+        const personalized = candidates.checked && (comparisonProfile?.region?.state === "CONFIRMED"
+            || (comparisonProfile?.age?.state === "CONFIRMED" && Number.isInteger(comparisonProfile.age.birthYear)));
+        element("order-label").hidden = !personalized;
+        if (!personalized || order.value === "latest") return fetchPage(params, nextPage);
+        if (!ranked) {
+            const first = await fetchPage(params, 1);
+            if (sequence !== requestId) return;
+            const rows = [...first.results];
+            for (let n = 2; n <= Math.ceil(first.total / first.size); n++) {
+                const more = await fetchPage(params, n);
+                if (sequence !== requestId) return;
+                if (more.total !== first.total) throw new Error();
+                rows.push(...more.results);
+            }
+            if (new Set(rows.map(item => item.url)).size !== first.total) throw new Error();
+            const year = Number(new Intl.DateTimeFormat("en", {year:"numeric", timeZone:"Asia/Seoul"}).format(new Date()));
+            ranked = {...first, results:orderCandidates(rows, comparisonProfile, year)};
+        }
+        const start = (nextPage - 1) * ranked.size;
+        return {...ranked, page:nextPage, results:ranked.results.slice(start, start + ranked.size)};
     }
 
     async function search(nextPage) {
@@ -58,9 +91,7 @@
         list.replaceChildren();
         element("pages").hidden = true;
         try {
-            const response = await fetch("/api/v1/ansan-notices?" + params, {cache:"no-store"});
-            if (!response.ok) throw new Error();
-            const data = await response.json();
+            const data = await results(params, nextPage, sequence);
             if (sequence !== requestId) return;
             page = data.page;
             const pages = Math.ceil(data.total / data.size);
@@ -69,7 +100,7 @@
             for (const notice of data.results) {
                 const item = document.createElement("li");
                 const meta = document.createElement("small");
-                meta.textContent = notice.board + " · " + notice.date;
+                meta.textContent = (notice.fit ? notice.fit.label + " · " : "") + notice.board + " · " + notice.date;
                 const link = document.createElement("a");
                 link.href = notice.url;
                 link.target = "_blank";
@@ -77,7 +108,7 @@
                 link.textContent = notice.title + " ↗";
                 item.append(meta, link);
                 if (notice.candidate) {
-                    renderComparison(item, notice.conditions);
+                    renderComparison(item, notice);
                     const detail = document.createElement("details");
                     const summary = document.createElement("summary");
                     summary.textContent = "지원사업 후보 · 본문 확인 " + new Date(notice.checkedAt).toLocaleDateString("ko-KR");
@@ -121,6 +152,8 @@
     async function openSearch(query = "", compare = false) {
         const sequence = ++requestId;
         candidates.checked = compare;
+        ranked = null;
+        order.value = "fit";
         const context = element("context");
         const facts = [];
         if (comparisonProfile?.region?.state === "CONFIRMED") facts.push(comparisonProfile.region.region === "ANSAN" ? "안산시" : "안산 외 지역");
@@ -165,13 +198,15 @@
     document.getElementById("compare-ansan").onclick = () => openSearch("", true);
     document.getElementById("open-ansan").onclick = () => openSearch();
     document.addEventListener("ansan-search", event => openSearch(event.detail));
-    dialog.onclose = () => { requestId++; };
+    dialog.onclose = () => { requestId++; ranked = null; list.replaceChildren(); };
     element("query").onsubmit = event => {
         event.preventDefault();
+        ranked = null;
         currentQuery = keyword.value.trim();
         currentBoard = board.value;
         search(1);
     };
+    order.onchange = () => element("query").requestSubmit();
     candidates.onchange = () => element("query").requestSubmit();
     board.onchange = () => element("query").requestSubmit();
     element("prev").onclick = () => search(page - 1);
