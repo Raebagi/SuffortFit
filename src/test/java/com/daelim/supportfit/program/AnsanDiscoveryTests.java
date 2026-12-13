@@ -34,7 +34,7 @@ class AnsanDiscoveryTests {
         var version = publication.publish(review);
         var listed = notices.notices().stream().filter(itemView -> version.equals(itemView.versionId())).findFirst().orElseThrow();
         assertThat(notices.detail(version).documents()).containsExactly("신청서","해당자만 · 증빙서류");
-        assertThat(notices.detail(version).steps()).extracting(OfficialNoticeController.Step::title).containsExactly("신청서 작성", "담당 창구 방문");
+        assertThat(notices.detail(version).steps()).extracting(OfficialNoticeCatalog.Step::title).containsExactly("신청서 작성", "담당 창구 방문");
         assertThat(notices.detail(version).applicationUrl()).isEqualTo(review.applicationUrl());
         assertThat(listed.start()).isEqualTo(today);
         assertThat(listed.end()).isEqualTo(today);
