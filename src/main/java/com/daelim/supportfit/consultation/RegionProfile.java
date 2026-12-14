@@ -3,7 +3,6 @@ package com.daelim.supportfit.consultation;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.util.UUID;
-import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -14,7 +13,6 @@ import org.springframework.web.server.ResponseStatusException;
 class RegionProfile {
     enum Region { ANSAN, OTHER, SKIP }
     record View(String state, Region region) {}
-    private static final Pattern ANSAN = Pattern.compile("안산(?:시)?(?:에서?|에)?\\s*(?:살|사는|삽니다|거주|자취)");
     private final JdbcTemplate jdbc;
     private final ConsultationSessionService sessions;
     private final EntityManager entities;
@@ -24,8 +22,8 @@ class RegionProfile {
         this.entities = entities;
     }
 
-    void propose(ConsultationSession session, ConsultationMessage message) {
-        if (!ANSAN.matcher(message.getContent()).find() || read(session.getId()) != null) return;
+    void proposeAnsan(ConsultationSession session, ConsultationMessage message) {
+        if (read(session.getId()) != null) return;
         jdbc.update("""
                 insert into profile_fact(id,session_id,field_key,value_json,state,source_message_id)
                 values(?,?,'region','"ANSAN"' format json,'PROPOSED',?)
