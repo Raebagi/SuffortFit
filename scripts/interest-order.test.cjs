@@ -2,6 +2,14 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const {orderCandidates, suggestInterest} = require("../src/main/resources/static/notice-fit.js");
 
+test("교육 관심 분야에서 등록금과 부트캠프를 먼저 보여준다", () => {
+    const entries = ["면접", "대학생 등록금 반값 지원", "AI 부트캠프"].map(title =>
+        ({title, conditions:[{field:"RESIDENCE",expression:"안산시 거주"}]}));
+    const profile = {interests:["EDUCATION"],region:{state:"CONFIRMED",region:"ANSAN"}};
+    const ordered = orderCandidates(entries, profile, 2026, "2026-12-14");
+    assert.equal(ordered.at(-1).title, "면접");
+});
+
 test("본인이 말한 관심 분야만 제안하고 모호한 복수 분야는 선택을 맡긴다", () => {
     assert.equal(suggestInterest("안산에 살고 2001년생인데 취업 준비 중이에요."), "EMPLOYMENT");
     assert.equal(suggestInterest("월세를 내고 있어요"), "HOUSING");
