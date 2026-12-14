@@ -4,6 +4,14 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class AnsanDocumentsTests {
+    @Test void keepsApplicationDatesEvenAfterALongIntroduction() {
+        var body = new AnsanBody(AnsanNoticeIndex.Board.B0214, "1", java.time.Instant.now(),
+                "<table><tr><th>제목</th><td>청년 참여자 모집</td></tr><tr><th>내용</th><td>"
+                + "긴 소개".repeat(70) + " ○ 근무기간 : 2027년 1월 ○ 접수기간 : 2026. 11. 18.(수) 10:00 ~ 11. 26.(목) 18:00"
+                + " ○ 신청자격 : 안산시 거주</td></tr></table>");
+        assertThat(body.analyze().evidence()).startsWith("접수기간").contains("11. 26.(목) 18:00").doesNotContain("근무기간");
+    }
+
     @Test void keepsConditionalWordingAndOmitsContacts() {
         assertThat(AnsanDocuments.extract("""
                 ○ 제출서류

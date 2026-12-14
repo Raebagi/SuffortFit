@@ -89,6 +89,9 @@
             if (!data || !panel.isConnected) return;
             const picks = data.results.filter(n => n.fit.priority > 0 && n.conditions.some(c => c.field !== "AGE")).slice(0, 3);
             panel.textContent = picks.length ? "접수 여부와 세부 조건은 원문에서 확인해주세요." : "지금 대화로 확인할 수 있는 후보가 없어요.";
+            if (picks.length && comparisonProfile.interests?.length && !picks.some(n => n.fit.preferred)) {
+                panel.textContent = "선택한 분야에서 대화로 확인할 후보를 찾지 못했어요. 다른 분야도 함께 보여드려요. 접수 여부는 원문을 확인해주세요.";
+            }
             for (const notice of picks) {
                 const button = document.createElement("button");
                 button.type = "button";

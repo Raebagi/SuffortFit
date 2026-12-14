@@ -27,11 +27,14 @@ record AnsanBody(AnsanNoticeIndex.Board board, String number, Instant checkedAt,
         String subject = title.replaceAll("\\s+", "");
         boolean candidate = !EXCLUDED.matcher(subject).find() && BENEFIT.matcher(subject).find()
                 && APPLICATION.matcher(compact).find();
-        String evidence = body.replaceAll("(?m)(신청기간|신청방법|접수기간|접수방법|모집기간)\\s*\\R+\\s*[-:]?\\s*", "$1 : ").lines().map(String::strip)
+        String evidence = body.replaceAll("[○●▶▣□❍]", "\n")
+                .replaceAll("(?m)(신청기간|신청방법|접수기간|접수방법|모집기간)\\s*\\R+\\s*[-:]?\\s*", "$1 : ").lines().map(String::strip)
                 .filter(line -> LABEL.matcher(line.replaceAll("\\s+", "")).find())
                 .filter(line -> !line.matches(".*(?:@|\\d{2,3}[- ]?\\d{3,4}[- ]?\\d{4}).*"))
                 .map(line -> line.length() > 160 ? line.substring(0, 160) + "…" : line)
-                .distinct().limit(3).collect(java.util.stream.Collectors.joining("\n"));
+                .distinct()
+                .sorted(java.util.Comparator.comparingInt(line -> line.replace(" ", "").matches(".*(신청|접수|모집)기간.*") ? 0 : 1))
+                .limit(5).collect(java.util.stream.Collectors.joining("\n"));
         return new Analysis(title, candidate, evidence, candidate ? AnsanEligibility.extract(body) : java.util.List.of(),
                 candidate ? AnsanDocuments.extract(body) : java.util.List.of());
     }
