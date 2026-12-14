@@ -84,6 +84,7 @@ class ChatTurnService {
         var user = previous == null ? ConsultationMessage.userInput(session, content, time) : previous.user();
         String answer;
         GuidedFollowUp.Reply guided;
+        var introduction = SelfIntroduction.read(user.getContent());
         UUID noticeVersionId = null;
         try {
             var profile = ageProfile.summary(id, token);
@@ -91,13 +92,17 @@ class ChatTurnService {
                     && ("CONFIRMED".equals(profile.age().state())
                     || (profile.region() != null && "CONFIRMED".equals(profile.region().state())));
             guided = housing == null && !recommend ? followUp.answer(user.getContent(), history, profile) : null;
-            var guidance = housing == null && !recommend && guided == null ? questions.answer(user.getContent(), history) : java.util.Optional.<NoticeQuestions.Answer>empty();
+            boolean newRegion = profile.region() == null && introduction.ansan();
+            boolean newYear = profile.age().state() == null && introduction.birthYear() != null;
+            var guidance = housing == null && !recommend && guided == null && !newRegion && !newYear ? questions.answer(user.getContent(), history) : java.util.Optional.<NoticeQuestions.Answer>empty();
             if (housing != null) {
                 answer = housing.acknowledgement();
             } else if (recommend) {
                 answer = CandidateRequest.REPLY;
             } else if (guided != null) {
                 answer = guided.text();
+            } else if (newRegion || newYear) {
+                answer = introductionPrompt(introduction, newRegion, newYear, profile);
             } else if (guidance.isPresent()) {
                 answer = guidance.get().text();
                 noticeVersionId = guidance.get().versionId();
@@ -121,7 +126,7 @@ class ChatTurnService {
         if (guided != null) reply.remember(guided.state());
         user.markProcessed();
         var savedUser = messages.saveAndFlush(user);
-        if (guided == null) ageProfile.propose(session, savedUser);
+        if (guided == null) ageProfile.propose(session, savedUser, introduction);
         if (housing != null) {
             String state = housing.state();
             jdbc.update("""
@@ -142,6 +147,18 @@ class ChatTurnService {
                     id, key, respondingTo, savedUser.getId(), turn.reply().getId());
         }
         return turn;
+    }
+
+    private String introductionPrompt(SelfIntroduction info, boolean newRegion, boolean newYear,
+                                      ChatAgeProfile.Summary profile) {
+        boolean needsRegion = profile.region() == null || "PROPOSED".equals(profile.region().state());
+        if (newYear) {
+            String year = info.birthYear() + "년생";
+            if (newRegion) return "안산시에 사는 " + year + "으로 이해했어요. 거주지부터 확인해주세요. 출생연도는 미리 채워둘게요.";
+            if (needsRegion) return year + "으로 이해했어요. 먼저 현재 거주지를 선택해주세요.";
+            return year + "이 맞나요? 아래에서 확인하면 조건에 맞는 공고를 찾아볼게요.";
+        }
+        return "안산시에 거주한다고 이해했어요. 현재 거주지가 맞는지 아래에서 확인해주세요.";
     }
 
     private Turn replay(UUID id, UUID key, String content, UUID respondingTo) {

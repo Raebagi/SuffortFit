@@ -58,7 +58,7 @@ function excerptPeriodPassed(evidence, today) {
     if (!evidence || !today) return false;
     const lines = evidence.split(/\r?\n/).filter(line => /(?:신청|접수|모집)\s*기간/.test(line));
     if (lines.length !== 1 || /연장|변경|수시|상시|매월|추가접수|…/.test(lines[0])) return false;
-    const line = lines[0].replace(/\([월화수목금토일]\)|\s/g, "");
+    const line = lines[0].replace(/\s+\d{1,2}:\d{2}/g, "").replace(/\([월화수목금토일]\)|\s/g, "");
     if ((line.match(/[~∼～]/g) || []).length !== 1) return false;
     const dates = line.match(/기간:?(?:\[\d순위\])?(20\d{2})\.(\d{1,2})\.(\d{1,2})\.?[~∼～](?:(20\d{2})\.)?(\d{1,2})\.(\d{1,2})(?!\d)/);
     if (!dates) return false;
@@ -72,18 +72,74 @@ function excerptPeriodPassed(evidence, today) {
     return Boolean(start && end && start <= end && end < today);
 }
 
+const interestTopics = {
+    EMPLOYMENT: ["취업", /취업|구직|일자리|면접|행정체험연수|직업훈련|응시료/],
+    HOUSING: ["주거", /월세|전세|주택|입주자|주거비/],
+    EDUCATION: ["교육", /교육|수강|강좌|장학|학자금/],
+    LIVING: ["생활", /생활비|돌봄|양육|의료비|생계비/],
+    STARTUP: ["창업", /창업|사업화/]
+};
+
+function suggestInterest(text) {
+    if (!text || /친구|자녀|동생|부모|배우자|남편|아내|아니|않|말고|안\s*해|그만|포기|없어/.test(text)) return null;
+    const cues = [
+        ["EMPLOYMENT", /취업\s*준비|취준|구직\s*중|일자리(?:를)?\s*찾|면접\s*준비/],
+        ["HOUSING", /월세(?:를)?\s*내|전세(?:로)?\s*살|주거비(?:가)?\s*부담/],
+        ["EDUCATION", /장학금(?:을)?\s*찾|학자금(?:이)?\s*필요/],
+        ["LIVING", /생활비(?:가)?\s*부담|돌봄\s*지원(?:이)?\s*필요/],
+        ["STARTUP", /창업\s*준비|창업(?:을)?\s*계획/]
+    ];
+    const found = cues.filter(([, pattern]) => pattern.test(text));
+    return found.length === 1 ? found[0][0] : null;
+}
+
 // Stable sorting keeps the official publication order when priorities tie.
-function orderCandidates(notices, profile, year, today) {
+function orderCandidates(notices, profile, year, today, answers) {
     return notices.map(notice => {
-        const fit = assessNotice(notice.conditions, profile, year);
+        const fit = assessCandidate(notice, profile, year, answers);
         if (excerptPeriodPassed(notice.evidence, today)) {
             fit.priority = -2;
             fit.label = "발췌 기간 지남";
         }
+        const topic = profile?.interests?.find(key => interestTopics[key]?.[1].test(notice.title));
+        if (topic && fit.priority > 0) {
+            fit.notes.unshift("관심 분야 · " + interestTopics[topic][0]);
+            fit.preferred = true;
+        }
         return {notice, fit};
     })
-        .sort((a, b) => b.fit.priority - a.fit.priority)
+        .sort((a, b) => Number(!!b.fit.preferred) - Number(!!a.fit.preferred) || b.fit.priority - a.fit.priority)
         .map(({notice, fit}) => ({...notice, fit}));
+}
+
+function assessCandidate(notice, profile, year, answers) {
+    const state = answers?.get(notice.url);
+    if (!state || !notice.checkedAt || state.revision !== notice.checkedAt || !notice.conditions?.length) {
+        return assessNotice(notice.conditions, profile, year);
+    }
+    const labels = {CHILD_MONTHS:"아동 월령", MEDIAN_INCOME:"가구 소득", HOUSING:"무주택 요건",
+        EMPLOYMENT:"취업 상태", RESIDENCE:"거주 요건", HOUSEHOLD_SIZE:"가구원 수"};
+    const resolved = new Set();
+    const notes = [];
+    let conflict = false;
+    for (const [field, label] of Object.entries(labels)) {
+        const value = state.answers[field];
+        const terms = notice.conditions.filter(c => c.field === field);
+        if (!terms.length || !value) continue;
+        // Separate thresholds may describe alternatives, not cumulative requirements.
+        if (new Set(terms.map(c => c.expression)).size > 1 || terms.some(c => /또는|일부|예외/.test(c.evidence))) continue;
+        if (value !== "일치" && value !== "불일치") continue;
+        if (field === "RESIDENCE" && !terms[0].expression.includes("주민등록") && profile?.region?.state === "CONFIRMED") continue;
+        resolved.add(field);
+        notes.push(label + " " + value + " (내 답변)");
+        if (value === "불일치") conflict = true;
+    }
+    const remaining = notice.conditions.filter(c => !resolved.has(c.field));
+    const base = assessNotice(remaining, profile, year);
+    if (!resolved.size) return base;
+    notes.push(...base.notes);
+    if (conflict || base.priority < 0) return {notes, priority:-1, label:"입력 정보와 차이 있음"};
+    return {notes, priority:Math.max(base.priority, 1) + resolved.size, label:"답변 반영 · 일치하는 조건 있음"};
 }
 
 function noticeAgeBounds(expression) {
@@ -100,4 +156,4 @@ function noticeAgeBounds(expression) {
     return {이상:[age, Infinity], 초과:[age + 1, Infinity], 이하:[0, age], 미만:[0, age - 1]}[single[2]];
 }
 
-if (typeof module !== "undefined") module.exports = {orderCandidates, assessNotice, compareNoticeConditions, noticeAgeBounds};
+if (typeof module !== "undefined") module.exports = {suggestInterest, assessCandidate, orderCandidates, assessNotice, compareNoticeConditions, noticeAgeBounds};

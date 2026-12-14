@@ -449,6 +449,7 @@ function bindChecklist(panel, program) {
     };
 }
 let comparisonProfile = null;
+const candidateAnswers = new Map();
 let ageVersion = 0;
 let displayedProfileMatches = null;
 function renderAge(view) {
@@ -569,7 +570,7 @@ async function refreshProfile({showResults = false} = {}) {
     const response = await request("/chat/" + sessionId + "/profile-summary");
     const profile = await response.json();
     if (id !== sessionId) return;
-    comparisonProfile = {age:profile.age, region:profile.region};
+    comparisonProfile = {age:profile.age, region:profile.region, interests:profile.interests};
     scheduleChatExpiry(profile.expiresAt, response.headers.get("Date"));
     const expiry = byId("session-expiry");
     expiry.dateTime = profile.expiresAt ?? "";
@@ -601,6 +602,29 @@ async function refreshProfile({showResults = false} = {}) {
     const fields = interestBoxes.filter(box => profile.interests.includes(box.value))
         .map(box => box.parentElement.textContent.trim());
     byId("match-facts").textContent = [regionText, yearText, fields.join(", ") || "전체 분야"].join(" · ");
+    byId("interest-suggestion")?.remove();
+    if (ready && !profile.interests.length) {
+        const field = suggestInterest(byId("entries").querySelector(".outgoing .bubble")?.textContent);
+        if (field) {
+            const suggestion = document.createElement("button");
+            suggestion.id = "interest-suggestion";
+            suggestion.type = "button";
+            suggestion.textContent = interestTopics[field][0] + " 분야 우선 보기 · 저장";
+            suggestion.onclick = async () => {
+                if (id !== sessionId || suggestion.disabled) return;
+                suggestion.disabled = true;
+                try {
+                    const options = jsonPost({expectedProfileVersion:ageVersion, interests:[field]});
+                    await request("/chat/" + sessionId + "/interests", {...options, method:"PATCH"});
+                    if (sessionId === id) await refreshProfile({showResults:true});
+                } catch (error) {
+                    report(error);
+                    if (sessionId === id) suggestion.disabled = false;
+                }
+            };
+            byId("match-facts").after(suggestion);
+        }
+    }
     const openingResults = ready && (showResults || (displayedProfileMatches !== sessionId && !byId("guided-choices")));
     const alreadyOpen = byId("official-panel").open;
     if (openingResults) {
@@ -682,6 +706,7 @@ function reset() {
     pendingTurn = null;
     byId("housing-edit").hidden = true;
     comparisonProfile = null;
+    candidateAnswers.clear();
     if (byId("ansan-search").open) byId("ansan-search").close();
     byId("ansan-results").replaceChildren();
     byId("ansan-context").textContent = "";
@@ -772,11 +797,16 @@ function append(entry) {
             }
             group.append(actions);
         }
-        if (entry.showCandidates) {
+        if (entry.showCandidates || (!entry.feedback?.pending && entry.feedback
+                && Object.values(entry.feedback.answers).includes("불일치"))) {
             const suggestions = document.createElement("div");
             suggestions.id = "chat-candidates";
             suggestions.setAttribute("aria-live", "polite");
             group.append(suggestions);
+        }
+        if (entry.feedback && entry.candidateUrl) {
+            // History replays oldest first. A reset replaces earlier answers with an empty snapshot.
+            candidateAnswers.set(entry.candidateUrl, entry.feedback);
         }
         if (entry.candidateUrl) {
             const source = document.createElement("a");
@@ -786,6 +816,9 @@ function append(entry) {
             source.rel = "noopener noreferrer";
             source.textContent = "안산시청 공고 원문 ↗";
             group.append(source);
+            if (entry.feedback && entry.content.includes("공고 본문에 나온 준비 서류")) {
+                group.append(candidateChecklist(entry.candidateUrl, entry.feedback.revision));
+            }
         }
         if (entry.choices?.length) {
             const choices = document.createElement("div");
@@ -797,6 +830,13 @@ function append(entry) {
                 button.textContent = label;
                 button.onclick = () => sendMessage(label, entry.id, true);
                 choices.append(button);
+            }
+            if (entry.feedback && Object.keys(entry.feedback.answers).length) {
+                const compare = document.createElement("button");
+                compare.type = "button";
+                compare.textContent = "답변 반영한 추천 보기";
+                compare.onclick = () => byId("compare-ansan").click();
+                choices.append(compare);
             }
             group.append(choices);
         }
@@ -859,7 +899,7 @@ async function sendMessage(content, respondingTo, preserveDraft = false) {
         if (!respondingTo && !preserveDraft) input.value = "";
         byId("notice").textContent = "";
         await refreshProfile();
-        if (turn.reply.showCandidates) document.dispatchEvent(new Event("chat-candidates"));
+        if (byId("chat-candidates")) document.dispatchEvent(new Event("chat-candidates"));
     } catch (error) {
         report(error);
         if (pendingTurn && error instanceof TypeError) byId("notice").textContent = "전송 결과를 확인하지 못했습니다. 같은 메시지나 선택지를 다시 보내세요.";
@@ -896,6 +936,7 @@ async function restore() {
         if (id !== sessionId) return;
         byId("entries").replaceChildren();
         lastDate = "";
+        candidateAnswers.clear();
         history.forEach(append);
         showChat(true);
         await refreshProfile();
@@ -972,6 +1013,7 @@ async function loadPreparedNotices() {
     try {
         const response = await request("/chat/" + sessionId + "/prepared-notices");
         const notices = await response.json();
+        const checks = await (await request("/chat/" + sessionId + "/candidate-documents")).json();
         if (sequence !== preparedRequest || id !== sessionId) return;
         const existing = new Map([...list.children].map(article => [article.dataset.version, article]));
         const rows = notices.map(notice => {
@@ -999,10 +1041,11 @@ async function loadPreparedNotices() {
             article.append(link, progress, noticeDetails(notice.versionId, sessionId));
             return article;
         });
+        rows.push(...checks.map(candidatePreparationCard));
         if (rows.some((row, index) => list.children[index] !== row) || list.children.length !== rows.length) {
             list.replaceChildren(...rows);
         }
-        if (!notices.length) list.textContent = "공고 상세에서 ‘내 신청 준비에 담기’를 누르거나 준비 항목을 체크하면 여기에 표시됩니다.";
+        if (!rows.length) list.textContent = "공고 상세에서 ‘내 신청 준비에 담기’를 누르거나 준비 항목을 체크하면 여기에 표시됩니다.";
         filterPreparedNotices();
     } catch {
         if (sequence !== preparedRequest || id !== sessionId) return;
