@@ -1,10 +1,13 @@
 import {mkdir, readFile, rename, writeFile} from "node:fs/promises";
 import {setTimeout as pause} from "node:timers/promises";
+import {canReuseOlderEntries} from "./ansan-refresh.mjs";
 
 const boards = ["WWW13", "B0214", "B0517", "B0231"];
 const directory = ".supportfit/ansan";
 const offline = process.argv.includes("--from-cache");
 const resume = process.argv.includes("--resume") || offline;
+const recent = process.argv.includes("--recent");
+if (recent && resume) throw Error("최근 목록은 캐시와 함께 사용할 수 없습니다.");
 
 async function fetchPage(board, page) {
     const url = new URL("https://www.ansan.go.kr/www/common/bbs/selectPageListBbs.do");
@@ -56,6 +59,12 @@ async function collect(board) {
         }
     }
     const entries = new Map();
+    const dest = directory + "/" + board + ".json";
+    const previous = recent ? JSON.parse(await readFile(dest, "utf8")) : null;
+    const known = recent && new Map(previous.entries.map(entry => [entry.number, entry]));
+    if (recent && (previous.board !== board || previous.total !== previous.entries.length || known.size !== previous.total)) {
+        throw Error(board + " 기존 목록 오류");
+    }
     const refresh = process.argv.find(arg => arg.startsWith("--pages="))?.slice(8).split(",").map(Number) ?? [];
     for (let page = 1; page <= first.pages; page++) {
         const file = cache + "/" + page + ".json";
@@ -74,9 +83,21 @@ async function collect(board) {
             if (response.total !== first.total) throw Error(board + " 수집 중 게시물 수 변경");
             rows = response.rows;
         }
-        if (!resume || page === 1 || !offline || refresh.includes(page)) await writeFile(file, JSON.stringify(rows));
+        if (!recent && (!resume || page === 1 || !offline || refresh.includes(page))) await writeFile(file, JSON.stringify(rows));
         for (const [number, date, title] of rows) {
             entries.set(number, {number, date, title});
+        }
+        if (recent && page < first.pages) {
+            if (canReuseOlderEntries(known, entries, rows, first.total)) {
+                for (const [number, entry] of known) if (!entries.has(number)) entries.set(number, entry);
+                console.log(board, "최근 확인 페이지", page);
+                break;
+            }
+            if (page >= 15) {
+                console.error(board + " 기존 목록 유지, 전체 갱신 필요");
+                process.exitCode = 1;
+                return;
+            }
         }
         if (page % 100 === 0) console.log(board, page, "/", first.pages, entries.size);
     }
@@ -87,7 +108,6 @@ async function collect(board) {
     if (lastCheck.total !== first.total || JSON.stringify(first.rows) !== JSON.stringify(lastCheck.rows)) {
         throw Error(board + " 수집 중 목록 변경");
     }
-    const dest = directory + "/" + board + ".json";
     const snapshot = {board, collectedAt: new Date().toISOString(), total: first.total, entries: [...entries.values()]};
     await writeFile(dest + ".tmp", JSON.stringify(snapshot));
     await rename(dest + ".tmp", dest);
