@@ -570,7 +570,7 @@ async function refreshProfile({showResults = false} = {}) {
     const response = await request("/chat/" + sessionId + "/profile-summary");
     const profile = await response.json();
     if (id !== sessionId) return;
-    comparisonProfile = {age:profile.age, region:profile.region};
+    comparisonProfile = {age:profile.age, region:profile.region, interests:profile.interests};
     scheduleChatExpiry(profile.expiresAt, response.headers.get("Date"));
     const expiry = byId("session-expiry");
     expiry.dateTime = profile.expiresAt ?? "";
@@ -602,6 +602,29 @@ async function refreshProfile({showResults = false} = {}) {
     const fields = interestBoxes.filter(box => profile.interests.includes(box.value))
         .map(box => box.parentElement.textContent.trim());
     byId("match-facts").textContent = [regionText, yearText, fields.join(", ") || "전체 분야"].join(" · ");
+    byId("interest-suggestion")?.remove();
+    if (ready && !profile.interests.length) {
+        const field = suggestInterest(byId("entries").querySelector(".outgoing .bubble")?.textContent);
+        if (field) {
+            const suggestion = document.createElement("button");
+            suggestion.id = "interest-suggestion";
+            suggestion.type = "button";
+            suggestion.textContent = interestTopics[field][0] + " 분야 우선 보기 · 저장";
+            suggestion.onclick = async () => {
+                if (id !== sessionId || suggestion.disabled) return;
+                suggestion.disabled = true;
+                try {
+                    const options = jsonPost({expectedProfileVersion:ageVersion, interests:[field]});
+                    await request("/chat/" + sessionId + "/interests", {...options, method:"PATCH"});
+                    if (sessionId === id) await refreshProfile({showResults:true});
+                } catch (error) {
+                    report(error);
+                    if (sessionId === id) suggestion.disabled = false;
+                }
+            };
+            byId("match-facts").after(suggestion);
+        }
+    }
     const openingResults = ready && (showResults || (displayedProfileMatches !== sessionId && !byId("guided-choices")));
     const alreadyOpen = byId("official-panel").open;
     if (openingResults) {

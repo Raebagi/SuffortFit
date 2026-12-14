@@ -72,6 +72,27 @@ function excerptPeriodPassed(evidence, today) {
     return Boolean(start && end && start <= end && end < today);
 }
 
+const interestTopics = {
+    EMPLOYMENT: ["취업", /취업|구직|일자리|면접|행정체험연수|직업훈련|응시료/],
+    HOUSING: ["주거", /월세|전세|주택|입주자|주거비/],
+    EDUCATION: ["교육", /교육|수강|강좌|장학|학자금/],
+    LIVING: ["생활", /생활비|돌봄|양육|의료비|생계비/],
+    STARTUP: ["창업", /창업|사업화/]
+};
+
+function suggestInterest(text) {
+    if (!text || /친구|자녀|동생|부모|배우자|남편|아내|아니|않|말고|안\s*해|그만|포기|없어/.test(text)) return null;
+    const cues = [
+        ["EMPLOYMENT", /취업\s*준비|취준|구직\s*중|일자리(?:를)?\s*찾|면접\s*준비/],
+        ["HOUSING", /월세(?:를)?\s*내|전세(?:로)?\s*살|주거비(?:가)?\s*부담/],
+        ["EDUCATION", /장학금(?:을)?\s*찾|학자금(?:이)?\s*필요/],
+        ["LIVING", /생활비(?:가)?\s*부담|돌봄\s*지원(?:이)?\s*필요/],
+        ["STARTUP", /창업\s*준비|창업(?:을)?\s*계획/]
+    ];
+    const found = cues.filter(([, pattern]) => pattern.test(text));
+    return found.length === 1 ? found[0][0] : null;
+}
+
 // Stable sorting keeps the official publication order when priorities tie.
 function orderCandidates(notices, profile, year, today, answers) {
     return notices.map(notice => {
@@ -80,9 +101,14 @@ function orderCandidates(notices, profile, year, today, answers) {
             fit.priority = -2;
             fit.label = "발췌 기간 지남";
         }
+        const topic = profile?.interests?.find(key => interestTopics[key]?.[1].test(notice.title));
+        if (topic && fit.priority > 0) {
+            fit.notes.unshift("관심 분야 · " + interestTopics[topic][0]);
+            fit.preferred = true;
+        }
         return {notice, fit};
     })
-        .sort((a, b) => b.fit.priority - a.fit.priority)
+        .sort((a, b) => Number(!!b.fit.preferred) - Number(!!a.fit.preferred) || b.fit.priority - a.fit.priority)
         .map(({notice, fit}) => ({...notice, fit}));
 }
 
@@ -130,4 +156,4 @@ function noticeAgeBounds(expression) {
     return {이상:[age, Infinity], 초과:[age + 1, Infinity], 이하:[0, age], 미만:[0, age - 1]}[single[2]];
 }
 
-if (typeof module !== "undefined") module.exports = {assessCandidate, orderCandidates, assessNotice, compareNoticeConditions, noticeAgeBounds};
+if (typeof module !== "undefined") module.exports = {suggestInterest, assessCandidate, orderCandidates, assessNotice, compareNoticeConditions, noticeAgeBounds};
