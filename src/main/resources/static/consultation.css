@@ -252,3 +252,9 @@ input[type=checkbox] { width: 20px; height: 20px; vertical-align: middle; }
 #chat-candidates { margin: 10px 0; font-size: .9rem; line-height: 1.55; }
 #chat-candidates button { display: block; max-width: 100%; text-align: left; white-space: normal; margin-top: 12px; }
 #chat-candidates .fit-summary { margin: 4px 0; color: #47319d; }
+
+.candidate-checks { margin: 8px 0; font-size: .93rem; line-height: 1.55; overflow-wrap: anywhere; }
+.candidate-checks summary { cursor: pointer; font-weight: 700; }
+.candidate-checks label { display: flex; gap: 9px; align-items: flex-start; padding: 9px 0; cursor: pointer; }
+.candidate-checks input { flex: none; width: 19px; height: 19px; accent-color: var(--accent); }
+.candidate-checks label:has(:checked) { color: #23694f; }

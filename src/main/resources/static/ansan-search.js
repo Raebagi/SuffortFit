@@ -167,6 +167,7 @@
                     }
                     if (excerpt.textContent && (notice.evidence || !quotes.size)) detail.append(excerpt);
                     item.append(detail);
+                    if (notice.documents?.length) item.append(candidateChecklist(notice.url, notice.checkedAt, notice.documents));
                     if (comparisonProfile && notice.conditions.some(c => c.field !== "AGE")) {
                         const ask = document.createElement("button");
                         ask.type = "button";

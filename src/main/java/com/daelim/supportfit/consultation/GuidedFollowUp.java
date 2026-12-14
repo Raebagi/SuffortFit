@@ -30,8 +30,8 @@ class GuidedFollowUp {
         boolean resume = shortText.matches("이어서|계속확인|이어서확인|이어서해줘|계속할게요");
         if (resume) last = latest(history, null);
         if (title == null && !text.startsWith("[") && !shortText.matches(".*(공고찾아|공고검색|공고보여).*")) {
-            for (String name : List.of("아이키움", "가족돌봄수당", "영구임대주택", "행정체험연수")) {
-                if (shortText.contains(name)) {
+            for (String name : List.of("보증료", "청년신체건강", "탄소중립 전문가", "아이키움", "가족돌봄수당", "영구임대주택", "행정체험연수")) {
+                if (shortText.contains(name.replace(" ", ""))) {
                     var hits = index.search(name, null, 1, 2, true);
                     if (hits.total() == 1) title = hits.results().get(0).title();
                     break;
@@ -173,10 +173,21 @@ class GuidedFollowUp {
     }
 
     private String detail(Result notice, String text) {
+        if (text.matches(".*(서류|준비물|뭘\\s*준비|뭐\\s*준비|챙겨|가져가).*")) {
+            if (notice.documents().isEmpty()) return "본문에서 구체적인 준비 서류를 확인하지 못했어요. 원문과 첨부파일을 확인해주세요.";
+            var reply = new StringBuilder("공고 본문에 나온 준비 서류예요.");
+            for (var item : notice.documents()) {
+                if (reply.length() + item.length() > 950) {
+                    reply.append("\n나머지는 공고 원문에서 확인해주세요.");
+                    break;
+                }
+                reply.append("\n· ").append(item);
+            }
+            return reply.append("\n해당자만 내는 서류와 발급 기준은 원문에서 확인해주세요.").toString();
+        }
         String topic;
         if (text.matches(".*(언제|마감|기한|기간).*")) topic = "(신청|접수|모집)기간";
         else if (text.matches(".*(방법|어떻게|어디).*")) topic = "(신청|접수)방법";
-        else if (text.matches(".*(서류|준비물).*")) topic = "서류|준비물";
         else return null;
         return notice.evidence().lines().filter(line -> line.replaceAll("\\s+", "").matches(".*(" + topic + ").*"))
                 .findFirst().orElse("확인한 본문에는 그 내용이 없어요. 아래 공고 원문을 참고해주세요.");

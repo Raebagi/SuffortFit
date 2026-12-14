@@ -289,5 +289,15 @@ CREATE TABLE ansan_body (
     candidate boolean NOT NULL,
     evidence text NOT NULL,
     conditions_json text NOT NULL,
+    document_items text NOT NULL DEFAULT '[]',
     PRIMARY KEY (source_board, source_number)
+);
+
+CREATE TABLE candidate_document_check (
+    session_id uuid NOT NULL REFERENCES consultation_session(id) ON DELETE CASCADE,
+    board varchar(8) NOT NULL,
+    notice_number varchar(12) NOT NULL,
+    revision timestamp with time zone NOT NULL,
+    position_no integer NOT NULL CHECK (position_no >= 0),
+    PRIMARY KEY (session_id, board, notice_number, revision, position_no)
 );

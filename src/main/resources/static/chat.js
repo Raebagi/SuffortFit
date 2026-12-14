@@ -793,6 +793,9 @@ function append(entry) {
             source.rel = "noopener noreferrer";
             source.textContent = "안산시청 공고 원문 ↗";
             group.append(source);
+            if (entry.feedback && entry.content.includes("공고 본문에 나온 준비 서류")) {
+                group.append(candidateChecklist(entry.candidateUrl, entry.feedback.revision));
+            }
         }
         if (entry.choices?.length) {
             const choices = document.createElement("div");
@@ -987,6 +990,7 @@ async function loadPreparedNotices() {
     try {
         const response = await request("/chat/" + sessionId + "/prepared-notices");
         const notices = await response.json();
+        const checks = await (await request("/chat/" + sessionId + "/candidate-documents")).json();
         if (sequence !== preparedRequest || id !== sessionId) return;
         const existing = new Map([...list.children].map(article => [article.dataset.version, article]));
         const rows = notices.map(notice => {
@@ -1014,10 +1018,11 @@ async function loadPreparedNotices() {
             article.append(link, progress, noticeDetails(notice.versionId, sessionId));
             return article;
         });
+        rows.push(...checks.map(candidatePreparationCard));
         if (rows.some((row, index) => list.children[index] !== row) || list.children.length !== rows.length) {
             list.replaceChildren(...rows);
         }
-        if (!notices.length) list.textContent = "공고 상세에서 ‘내 신청 준비에 담기’를 누르거나 준비 항목을 체크하면 여기에 표시됩니다.";
+        if (!rows.length) list.textContent = "공고 상세에서 ‘내 신청 준비에 담기’를 누르거나 준비 항목을 체크하면 여기에 표시됩니다.";
         filterPreparedNotices();
     } catch {
         if (sequence !== preparedRequest || id !== sessionId) return;

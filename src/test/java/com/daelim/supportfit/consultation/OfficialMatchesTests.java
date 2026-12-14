@@ -27,7 +27,7 @@ class OfficialMatchesTests {
     private void seedChildBenefit() {
         jdbc.update("insert into ansan_notice_index values('B0214','777',current_date,'아이키움지원금','아이키움지원금',current_timestamp)");
         jdbc.update("""
-                insert into ansan_body values('B0214','777','아이키움지원금',current_timestamp,true,'신청기간 : 매월 1일~15일',
+                insert into ansan_body(source_board,source_number,source_title,checked_at,candidate,evidence,conditions_json) values('B0214','777','아이키움지원금',current_timestamp,true,'신청기간 : 매월 1일~15일',
                 '[{"field":"CHILD_MONTHS","expression":"24개월 ~ 47개월 아동","evidence":"아동"},
                   {"field":"MEDIAN_INCOME","expression":"기준중위소득 150%이하","evidence":"소득"}]')
                 """);

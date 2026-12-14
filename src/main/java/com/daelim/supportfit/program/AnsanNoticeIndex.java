@@ -23,7 +23,7 @@ public class AnsanNoticeIndex {
     record Entry(String number, LocalDate date, String title) {}
     record Snapshot(Board board, Instant collectedAt, int total, List<Entry> entries) {}
     public record Result(String board, String title, LocalDate date, String url, Instant checkedAt, boolean candidate, String evidence,
-                         List<AnsanEligibility.Condition> conditions) {}
+                         List<AnsanEligibility.Condition> conditions, List<String> documents) {}
     public record Page(long total, int page, int size, List<Result> results) {}
     public record Coverage(Board board, String label, long count, LocalDate oldest, LocalDate latest, Instant collectedAt) {}
 
@@ -78,17 +78,17 @@ public class AnsanNoticeIndex {
     public void saveBody(AnsanBody source) {
         var analysis = source.analyze();
         jdbc.update("""
-                merge into ansan_body(source_board,source_number,source_title,checked_at,candidate,evidence,conditions_json)
-                key(source_board,source_number) values(?,?,?,?,?,?,?)
+                merge into ansan_body(source_board,source_number,source_title,checked_at,candidate,evidence,conditions_json,document_items)
+                key(source_board,source_number) values(?,?,?,?,?,?,?,?)
                 """, source.board().name(), source.number(), analysis.title(),
                 java.sql.Timestamp.from(source.checkedAt()), analysis.candidate(), analysis.evidence(),
-                json.writeValueAsString(analysis.conditions()));
+                json.writeValueAsString(analysis.conditions()), json.writeValueAsString(analysis.documents()));
     }
 
     @Transactional(readOnly = true)
     public java.util.Optional<Result> candidateByTitle(String title) {
         return jdbc.query("""
-                select board,notice_number,title,published_on,checked_at,candidate,evidence,conditions_json
+                select board,notice_number,title,published_on,checked_at,candidate,evidence,conditions_json,document_items
                 from ansan_notice_index join ansan_body
                 on board=source_board and notice_number=source_number and title=source_title
                 where candidate=true and title=?
@@ -132,7 +132,7 @@ public class AnsanNoticeIndex {
         long total = jdbc.queryForObject("select count(*)" + where, Long.class, params.toArray());
         params.add(size);
         params.add((long) (page - 1) * size);
-        var rows = jdbc.query("select board,notice_number,title,published_on,checked_at,candidate,evidence,conditions_json " + where
+        var rows = jdbc.query("select board,notice_number,title,published_on,checked_at,candidate,evidence,conditions_json,document_items " + where
                 + " order by published_on desc,notice_number desc,board limit ? offset ?", this::result, params.toArray());
         return new Page(total, page, size, rows);
     }
@@ -143,6 +143,7 @@ public class AnsanNoticeIndex {
                 + source.name() + "&bbs_seq=" + row.getString(2);
         return new Result(source.label, row.getString(3), row.getObject(4, LocalDate.class), url,
                 row.getTimestamp(5) == null ? null : row.getTimestamp(5).toInstant(), row.getBoolean(6), row.getString(7),
-                row.getString(8) == null ? List.of() : List.of(json.readValue(row.getString(8), AnsanEligibility.Condition[].class)));
+                row.getString(8) == null ? List.of() : List.of(json.readValue(row.getString(8), AnsanEligibility.Condition[].class)),
+                row.getString(9) == null ? List.of() : List.of(json.readValue(row.getString(9), String[].class)));
     }
 }
