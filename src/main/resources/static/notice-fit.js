@@ -75,7 +75,7 @@ function excerptPeriodPassed(evidence, today) {
 const interestTopics = {
     EMPLOYMENT: ["취업", /취업|구직|일자리|면접|행정체험연수|직업훈련|응시료/],
     HOUSING: ["주거", /월세|전세|주택|입주자|주거비/],
-    EDUCATION: ["교육", /교육|수강|강좌|장학|학자금/],
+    EDUCATION: ["교육", /교육|수강|강좌|장학|학자금|등록금|부트캠프/],
     LIVING: ["생활", /생활비|돌봄|양육|의료비|생계비/],
     STARTUP: ["창업", /창업|사업화/]
 };

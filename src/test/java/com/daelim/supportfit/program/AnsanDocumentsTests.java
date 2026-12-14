@@ -4,6 +4,22 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class AnsanDocumentsTests {
+    @Test void recognizesIndividualTrainingAndTuitionButSkipsClosedAndRecruitingNotices() {
+        for (String title : java.util.List.of("대학생 등록금 반값 지원", "평생교육이용권", "농어민 기회소득", "AI 부트캠프")) {
+            assertThat(analyze(title).candidate()).as(title).isTrue();
+        }
+        assertThat(analyze("취업교육 강사 모집").candidate()).isFalse();
+        assertThat(analyze("등록금 신청 종료").candidate()).isFalse();
+        assertThat(analyze("동계 청년 행정체험연수 선발결과 공고").candidate()).isFalse();
+        assertThat(analyze("농어민 기회소득").evidence()).startsWith("신청기간").doesNotContain("신청장소");
+    }
+
+    private AnsanBody.Analysis analyze(String title) {
+        return new AnsanBody(AnsanNoticeIndex.Board.B0214, "1", java.time.Instant.now(),
+                "<table><tr><th>제목</th><td>" + title + "</td></tr><tr><th>내용</th><td>"
+                + "▢ 신청기간 : 2026. 10. 12. ~ 10. 30. ▢ 신청장소 주민센터</td></tr></table>").analyze();
+    }
+
     @Test void keepsApplicationDatesEvenAfterALongIntroduction() {
         var body = new AnsanBody(AnsanNoticeIndex.Board.B0214, "1", java.time.Instant.now(),
                 "<table><tr><th>제목</th><td>청년 참여자 모집</td></tr><tr><th>내용</th><td>"
