@@ -925,6 +925,7 @@ function showChat(active) {
     byId("composer").hidden = !active;
     byId("erase").hidden = !active;
     byId("consent").hidden = active;
+    document.dispatchEvent(new Event("supportfit-session"));
 }
 function reset() {
     byId("gov-query").value = "";
@@ -1451,3 +1452,170 @@ for (const shortcut of document.querySelectorAll("[data-jump]")) {
         });
     };
 }
+
+(() => {
+    const directory = byId("directory"), main = document.querySelector("main");
+    const menu = byId("sections"), panel = byId("official-panel");
+    const filters = byId("filters"), list = byId("dir-list"), status = byId("dir-status");
+    const guide = byId("dir-guide"), resume = byId("resume-chat");
+    let pending, request = 0;
+
+    function mark(view) {
+        for (const button of menu.children) {
+            if (button.dataset.view === view) button.setAttribute("aria-current", "page");
+            else button.removeAttribute("aria-current");
+        }
+    }
+    function navigate(view) {
+        pending = null;
+        guide.hidden = true;
+        mark(view);
+        main.hidden = view === "all";
+        directory.hidden = !main.hidden;
+        if (main.hidden) {
+            byId("dir-heading").focus();
+            if (!list.children.length) search();
+            return;
+        }
+        const active = !byId("prepared-panel").hidden;
+        const home = view === "home";
+        resume.hidden = !active || !home;
+        if (active) {
+            byId("welcome").hidden = !home;
+            byId("thread").hidden = home;
+            byId("composer").hidden = home;
+        }
+        panel.open = false;
+        if (home) return window.scrollTo(0, 0);
+        if (!active && !byId("consent").hidden) {
+            pending = view;
+            guide.hidden = false;
+            guide.textContent = view === "saved" ? "신청 준비 목록을 보려면 먼저 상담을 시작해 주세요."
+                : view === "match" ? "상담을 시작하고 지역과 나이를 선택하면 맞춤 공고를 볼 수 있어요."
+                : "아래 안내를 확인한 뒤 상담을 시작해 주세요.";
+            focusChatInput();
+        } else if (active && view === "saved") {
+            document.querySelector('[data-jump="prepared-panel"]').click();
+        } else if (active && view === "match") {
+            if (byId("show-matches").hidden) {
+                document.querySelector("#region-confirm:not([hidden]) button, #age-years")?.focus();
+            } else byId("show-matches").click();
+        } else focusChatInput();
+    }
+    menu.onclick = event => {
+        if (event.target.dataset.view) navigate(event.target.dataset.view);
+    };
+    resume.onclick = () => navigate("chat");
+    document.addEventListener("click", event => {
+        if (event.target.closest("header [data-jump], #skip-chat, #skip-notices, #open-ansan")
+            && (main.hidden || !resume.hidden)) navigate(id ? "chat" : "home");
+    }, true);
+    panel.addEventListener("toggle", () => {
+        if (!main.hidden && !pending) mark(panel.open
+            ? (byId("prepared-panel").open ? "saved" : "match")
+            : byId("welcome").hidden ? "chat" : "home");
+    });
+    document.addEventListener("supportfit-session", () => {
+        const target = pending;
+        pending = null;
+        guide.hidden = resume.hidden = true;
+        if (main.hidden) return;
+        if (target === "saved") navigate(target);
+        else mark(byId("welcome").hidden ? (target || "chat") : "home");
+    });
+    mark(id ? "chat" : "home");
+
+    const labels = {OPEN:"모집 중", UPCOMING:"모집 예정", UNKNOWN:"원문 확인", CLOSED:"마감"};
+    function node(tag, text) {
+        const element = document.createElement(tag);
+        element.textContent = text;
+        return element;
+    }
+    async function get(url) {
+        const response = await fetch(url);
+        if (!response.ok) throw Error();
+        return response.json();
+    }
+    function group(parent, title, rows) {
+        if (!rows.length) return;
+        const block = document.createElement("section");
+        block.append(node("h2", title));
+        for (const row of rows) {
+            const item = document.createElement("article");
+            const link = node("a", row.title + " ↗");
+            const url = row.officialUrl || row.url;
+            if (/^https:\/\//i.test(url)) link.href = url;
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            item.append(node("small", [labels[row.recruitmentStatus] || labels.UNKNOWN,
+                row.agency || row.board, row.date || [row.start,row.end].filter(Boolean).join(" ~ ")].filter(Boolean).join(" · ")), link);
+            if (row.description || row.benefit) item.append(node("p", row.description || row.benefit));
+            if (row.versionId) item.append(noticeDetails(row.versionId));
+            block.append(item);
+        }
+        parent.append(block);
+        return block;
+    }
+    async function search(page = 1, paging = false) {
+        const ticket = ++request;
+        const [query, region, topic, state] = Array.from(filters.elements, field => field.value.trim());
+        const words = query.toLowerCase().split(/\s+/);
+        const raw = (!region || region === "안산시") && (!state || state === "UNKNOWN");
+        const params = new URLSearchParams({query,page});
+        if (topic) params.set("topic",topic);
+        status.textContent = "공고를 불러오는 중입니다.";
+        list.replaceChildren();
+        const sources = await Promise.allSettled([get("/api/v1/official-notices"), get("/support-catalog.json"),
+            get("/gov24.json"), raw ? get("/api/v1/ansan-notices?" + params) : null]);
+        if (ticket !== request) return;
+        const [official = [], guides = [], gov = [], city] = sources.map(result => result.value);
+        const failed = ["검수 공고","지원제도","정부24","안산시 게시판"].filter((_,i) => sources[i].status === "rejected");
+        const closed = [];
+        function matches(row) {
+            const area = row.ansanOnly || row.agency?.includes("안산") ? "안산시" : row.gyeonggi ? "경기도" : "전국·기타";
+            const topics = row.topics || (row.category ? [row.category] : row.title.includes("내일배움") ?
+                ["EDUCATION","EMPLOYMENT"] : row.title.includes("주거") ? ["HOUSING","LIVING"] : ["LIVING"]);
+            const content = [row.title,row.agency,row.description,row.benefit].join(" ").toLowerCase();
+            if ((region && region !== area) || (topic && !topics.includes(topic)) ||
+                (state && state !== (row.recruitmentStatus || "UNKNOWN")) || !words.every(w => content.includes(w))) return false;
+            if (row.recruitmentStatus !== "CLOSED") return true;
+            closed.push(row);
+            return false;
+        }
+        group(list,"검수 공고",official.filter(matches));
+        group(list,"지원제도 안내",guides.filter(matches));
+        group(list,"정부24 혜택",gov.filter(matches));
+        if (city?.total) {
+            const heading = node("h2","안산시 게시판 · " + city.total.toLocaleString() + "건");
+            heading.tabIndex = -1;
+            list.append(heading,node("p","일반 게시글도 포함됩니다. 분야는 제목 키워드로 분류하며 검수 공고와 중복되는 원문은 제외해 표시합니다."));
+            const seen = new Set(official.map(row => row.officialUrl));
+            const rows = city.results.filter(row => !seen.has(row.url));
+            if (rows.length) group(list,"게시일순",rows);
+            else list.append(node("p","이 페이지의 게시글은 검수 공고에 포함되어 있어요."));
+            const pages = Math.ceil(city.total / city.size);
+            const pager = document.createElement("div");
+            for (const [title,n] of [["이전",page-1],["다음",page+1]]) {
+                const button = node("button",title);
+                button.disabled = n < 1 || n > pages;
+                button.onclick = () => search(n, true);
+                if (n > page) pager.append(node("span",page + " / " + pages));
+                pager.append(button);
+            }
+            list.append(pager);
+            if (paging) heading.focus();
+        }
+        if (closed.length) {
+            const archive = document.createElement("details");
+            archive.append(node("summary","마감된 공고 보기 · " + closed.length + "건"));
+            group(archive,"접수 마감",closed);
+            archive.open = state === "CLOSED";
+            list.append(archive);
+        }
+        status.textContent = failed.length ? failed.join(", ") + " 자료를 불러오지 못했어요. 검색을 다시 눌러 주세요."
+            : list.children.length ? "" : "조건에 맞는 공고가 없어요. 검색어나 필터를 변경해 주세요.";
+    }
+    filters.onsubmit = event => { event.preventDefault(); search(); };
+    filters.onchange = event => { if (event.target.tagName === "SELECT") search(); };
+    filters.onreset = () => queueMicrotask(() => search());
+})();
