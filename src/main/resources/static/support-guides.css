@@ -1,0 +1,17 @@
+.support-guides {
+    margin: 14px 0;
+    padding: 14px;
+    border: 1px solid #d9def8;
+    border-radius: 16px;
+    background: #f6f8ff;
+    color: #20284c;
+    line-height: 1.6;
+}
+.support-guides > p { margin: 3px 0 10px; font-size: .85rem; color: #485372; }
+.support-guides details { border-top: 1px solid #d9def8; }
+.support-guides summary { padding: 11px 0; color: #343298; }
+.support-guides details[open] { padding-bottom: 10px; }
+.support-guides details p { margin: 2px 0 10px; }
+.support-guides label { display: block; font-weight: 600; }
+.support-guides select { display: block; width: 100%; margin: 8px 0; min-height: 44px; }
+.support-guides a { color: #343298; font-weight: 650; text-decoration: underline; }

@@ -16,6 +16,8 @@ class CandidateRequestTests {
 
     @Test void keepsKeywordSearchSeparateAndRequiresConfirmedInformation() {
         assertThat(CandidateRequest.matches("청년 공고 찾아줘")).isFalse();
+        assertThat(CandidateRequest.matches("경기도 지원제도 알려줘")).isTrue();
+        assertThat(CandidateRequest.matches("중앙정부 지원 추천해줘")).isTrue();
         assertThat(CandidateRequest.matches("내 상황에 맞는 지원 제도 추천해 줘")).isTrue();
         var session = sessions.create(true, "test-v1");
         var id = session.sessionId();
