@@ -54,9 +54,16 @@ function assessNotice(conditions, profile, year) {
 }
 
 // Only downgrade explicit dated ranges. The excerpt may cover just one round.
-function excerptPeriodPassed(evidence, today) {
-    if (!evidence || !today) return false;
+function excerptPeriod(evidence, today) {
+    if (!evidence || !today) return null;
     const lines = evidence.split(/\r?\n/).filter(line => /(?:신청|접수|모집)\s*기간/.test(line));
+    if (lines.length === 2 && lines.every(line => line.startsWith("[PDF] ")) &&
+            lines.some(line => line.startsWith("[PDF] 미달 및 대기 접수기간"))) {
+        const regular = excerptPeriod(lines.find(line => !line.includes("미달 및 대기")), today);
+        const waiting = excerptPeriod(lines.find(line => line.includes("미달 및 대기")), today);
+        if (!regular || !waiting || waiting.start <= regular.end) return null;
+        return today > regular.end ? {...waiting, waiting:true} : regular;
+    }
     if (lines.length !== 1 || /연장|변경|수시|상시|매월|추가접수|…/.test(lines[0])) return false;
     const line = lines[0].replace(/\s+\d{1,2}:\d{2}\s*[~∼～]\s*\d{1,2}:\d{2}\s*$/, "")
         .replace(/\s+\d{1,2}:\d{2}/g, "").replace(/\([월화수목금토일]\)|\s/g, "");
@@ -70,7 +77,7 @@ function excerptPeriodPassed(evidence, today) {
     }
     const start = day(dates[1], dates[2], dates[3]);
     const end = day(dates[4] || dates[1], dates[5], dates[6]);
-    return Boolean(start && end && start <= end && end < today);
+    return start && end && start <= end ? {start, end} : null;
 }
 
 const interestTopics = {
@@ -98,9 +105,18 @@ function suggestInterest(text) {
 function orderCandidates(notices, profile, year, today, answers) {
     return notices.map(notice => {
         const fit = assessCandidate(notice, profile, year, answers);
-        if (excerptPeriodPassed(notice.evidence, today)) {
+        const period = excerptPeriod(notice.evidence, today);
+        if (period && period.end < today) {
             fit.priority = -2;
             fit.label = "발췌 기간 지남";
+        } else if (period && fit.priority > 0) {
+            const kind = period.waiting ? "미달·대기 접수" : "접수";
+            if (period.start <= today) {
+                fit.notes.unshift(kind + " " + period.end + "까지 · 마감 시각 확인 필요");
+                fit.inPeriod = !period.waiting;
+            } else {
+                fit.notes.unshift(kind + " " + period.start + "부터");
+            }
         }
         const topic = profile?.interests?.find(key => interestTopics[key]?.[1].test(notice.title));
         if (topic && fit.priority > 0) {
@@ -109,7 +125,8 @@ function orderCandidates(notices, profile, year, today, answers) {
         }
         return {notice, fit};
     })
-        .sort((a, b) => Number(!!b.fit.preferred) - Number(!!a.fit.preferred) || b.fit.priority - a.fit.priority)
+        .sort((a, b) => Number(!!b.fit.preferred) - Number(!!a.fit.preferred) || b.fit.priority - a.fit.priority
+                || Number(!!b.fit.inPeriod) - Number(!!a.fit.inPeriod))
         .map(({notice, fit}) => ({...notice, fit}));
 }
 

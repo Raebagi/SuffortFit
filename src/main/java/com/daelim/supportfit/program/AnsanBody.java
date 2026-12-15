@@ -14,7 +14,7 @@ record AnsanBody(AnsanNoticeIndex.Board board, String number, Instant checkedAt,
     private static final Pattern BENEFIT = Pattern.compile(
             "보증료지원|지원금|수당|장학|바우처|주택|입주자|월세|대여|감면|일자리|교육생|훈련생|수강생|청년|돌봄|의료비|교통비|생활비|보조금|급여|정착지원|복지|생계비|임대료");
     private static final Pattern ADDITIONAL_BENEFIT = Pattern.compile("등록금|교육이용권|기회소득|취업교육|직업훈련|부트캠프");
-    private static final Pattern APPLICATION = Pattern.compile("신청|접수|지원대상|참여자모집|입주자모집");
+    private static final Pattern APPLICATION = Pattern.compile("신청|접수|지원대상|참여자모집|입주자모집|수강생을?모집");
     private static final Pattern LABEL = Pattern.compile(
             "지원대상|신청대상|모집대상|참여대상|신청자격|입주자격|지원내용|사업대상|참여자격|신청기간|접수기간|모집기간|신청방법|접수방법");
 
