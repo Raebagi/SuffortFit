@@ -8,7 +8,7 @@ import java.util.regex.Pattern;
 public final class AnsanEligibility {
     private AnsanEligibility() {}
 
-    public enum Field { AGE, CHILD_MONTHS, MEDIAN_INCOME, RESIDENCE, HOUSING, EMPLOYMENT }
+    public enum Field { AGE, CHILD_MONTHS, MEDIAN_INCOME, HOUSEHOLD_SIZE, RESIDENCE, HOUSING, EMPLOYMENT }
     public record Condition(Field field, String expression, String evidence) {}
 
     private static final Pattern AGE = Pattern.compile(
@@ -19,6 +19,9 @@ public final class AnsanEligibility {
             "(?<!\\d)\\d{1,3}\\s*개월\\s*[~～˜∼–-]\\s*\\d{1,3}\\s*개월\\s*(?:아동|영아|유아|영유아|자녀)");
     private static final Pattern INCOME = Pattern.compile(
             "(?:기준\\s*)?중위\\s*소득\\s*\\d{1,3}(?:\\.\\d+)?\\s*[%％]\\s*(?:이상|초과|이하|미만)");
+    private static final Pattern HOUSEHOLD = Pattern.compile(
+            "가구원\\s*수?\\s*[:：]?\\s*\\d{1,2}\\s*[인명]\\s*(?:이상|초과|이하|미만)"
+            + "|(?<![\\d.])\\d{1,2}\\s*인\\s*(?:이상|초과|이하|미만)\\s*가구");
     private static final Pattern RESIDENCE = Pattern.compile(
             "(?:안산시(?:에)?\\s*(?:주민등록(?:상)?|거주)|주민등록상\\s*안산시\\s*거주)");
     private static final Pattern HOUSING = Pattern.compile("무주택\\s*(?:세대\\s*구성원|세대주|임차인|자)");
@@ -34,6 +37,7 @@ public final class AnsanEligibility {
             add(result, line, Field.AGE, AGE);
             add(result, line, Field.CHILD_MONTHS, MONTHS);
             add(result, line, Field.MEDIAN_INCOME, INCOME);
+            add(result, line, Field.HOUSEHOLD_SIZE, HOUSEHOLD);
             add(result, line, Field.RESIDENCE, RESIDENCE);
             add(result, line, Field.HOUSING, HOUSING);
             add(result, line, Field.EMPLOYMENT, EMPLOYMENT);

@@ -101,7 +101,8 @@ public class ChatController {
             return state == null ? null : new CandidateFeedback(state.revision(), state.answers(), state.pending() != null);
         }
     }
-    public record Entry(UUID id, ConsultationMessage.Role role, String content, Instant createdAt, List<String> choices, UUID noticeVersionId, CandidateFeedback feedback, String candidateUrl) {
+    public record Entry(UUID id, ConsultationMessage.Role role, String content, Instant createdAt, List<String> choices, UUID noticeVersionId, CandidateFeedback feedback, String candidateUrl,
+                        String candidateTitle, boolean questionPending, boolean modelUnavailable) {
         @com.fasterxml.jackson.annotation.JsonProperty("showCandidates")
         public boolean showCandidates() {
             return role == ConsultationMessage.Role.ASSISTANT && (CandidateRequest.REPLY.equals(content) || candidateTopic() != null);
@@ -116,7 +117,8 @@ public class ChatController {
             var state = message.guided();
             return new Entry(message.getId(), message.getRole(), message.getContent(), message.getCreatedAt(),
                     state == null ? HousingAnswer.choices(message) : state.choices(),
-                    message.getNoticeVersionId(), CandidateFeedback.from(state), state == null ? null : state.url());
+                    message.getNoticeVersionId(), CandidateFeedback.from(state), state == null ? null : state.url(),
+                    state == null ? null : state.title(), state != null && state.pending() != null, message.modelUnavailable());
         }
     }
 }

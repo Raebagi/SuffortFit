@@ -1,0 +1,7 @@
+allprojects {
+    afterEvaluate { project ->
+        project.tasks.matching { it.name == 'bootJar' }.configureEach {
+            archiveFileName = 'SupportFit-Public.jar'
+        }
+    }
+}

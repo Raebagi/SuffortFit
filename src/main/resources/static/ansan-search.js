@@ -5,6 +5,7 @@
     const board = element("board");
     const candidates = element("candidates");
     const order = element("order");
+    const scope = element("scope");
     const count = element("count");
     const list = element("results");
     let requestId = 0;
@@ -16,7 +17,7 @@
     function showConditions(detail, conditions) {
         if (!conditions?.length) return;
         const labels = {
-            AGE: "연령", CHILD_MONTHS: "아동 월령", MEDIAN_INCOME: "가구 소득",
+            AGE: "연령", CHILD_MONTHS: "아동 월령", MEDIAN_INCOME: "가구 소득", HOUSEHOLD_SIZE: "가구원 수",
             RESIDENCE: "거주지", HOUSING: "주택", EMPLOYMENT: "취업 상태"
         };
         const heading = document.createElement("strong");
@@ -58,7 +59,7 @@
         return response.json();
     }
 
-    async function rankedResults(params, current, profile = comparisonProfile) {
+    async function rankedResults(params, current, profile = comparisonProfile, filter = "", sortByFit = true) {
         const first = await fetchPage(params, 1);
         if (!current()) return;
         const rows = [...first.results];
@@ -71,7 +72,9 @@
         if (new Set(rows.map(item => item.url)).size !== first.total) throw new Error();
         const year = Number(new Intl.DateTimeFormat("en", {year:"numeric", timeZone:"Asia/Seoul"}).format(new Date()));
         const today = new Intl.DateTimeFormat("sv-SE", {timeZone:"Asia/Seoul"}).format(new Date());
-        return {...first, results:orderCandidates(rows, profile, year, today, candidateAnswers)};
+        const filtered = filterCandidates(rows, filter, candidateAnswers);
+        return {...first, total:filtered.length,
+            results:sortByFit ? orderCandidates(filtered, profile, year, today, candidateAnswers) : filtered};
     }
 
     function startConsultation(notice) {
@@ -125,9 +128,10 @@
         const personalized = candidates.checked && (candidateAnswers.size > 0 || comparisonProfile?.region?.state === "CONFIRMED"
             || (comparisonProfile?.age?.state === "CONFIRMED" && Number.isInteger(comparisonProfile.age.birthYear)));
         element("order-label").hidden = !personalized;
-        if (!personalized || order.value === "latest") return fetchPage(params, nextPage);
+        const sortByFit = personalized && order.value === "fit";
+        if (!sortByFit && !scope.value) return fetchPage(params, nextPage);
         if (!ranked) {
-            const data = await rankedResults(params, () => sequence === requestId);
+            const data = await rankedResults(params, () => sequence === requestId, comparisonProfile, scope.value, sortByFit);
             if (!data || sequence !== requestId) return;
             ranked = data;
         }
@@ -149,6 +153,7 @@
             page = data.page;
             const pages = Math.ceil(data.total / data.size);
             count.textContent = data.total ? "검색 결과 " + data.total.toLocaleString("ko-KR") + "건"
+                    : scope.value ? "조건에 맞는 공고가 없어요. 공고 유형을 전체로 바꾸거나 검색어를 줄여보세요."
                     : "일치하는 제목이 없어요. 검색어를 줄이거나 전체 게시판을 선택해보세요.";
             for (const notice of data.results) {
                 const item = document.createElement("li");
@@ -178,13 +183,12 @@
                     if (excerpt.textContent && (notice.evidence || !quotes.size)) detail.append(excerpt);
                     item.append(detail);
                     if (notice.documents?.length) item.append(candidateChecklist(notice.url, notice.checkedAt, notice.documents));
-                    if (comparisonProfile && notice.conditions.some(c => c.field !== "AGE")) {
+                    const state = candidateScope(notice, candidateAnswers);
+                    if (comparisonProfile && state) {
                         const ask = document.createElement("button");
                         ask.type = "button";
                         ask.className = "quiet";
-                        const answer = candidateAnswers.get(notice.url);
-                        ask.textContent = answer && answer.revision === notice.checkedAt
-                            ? (answer.pending ? "이어서 확인" : "답변 다시 보기") : "대화로 조건 확인";
+                        ask.textContent = {new:"대화로 조건 확인", pending:"이어서 확인", done:"답변 다시 보기"}[state];
                         ask.onclick = () => startConsultation(notice);
                         item.append(ask);
                     }
@@ -204,6 +208,10 @@
     async function openSearch(query = "", compare = false) {
         const sequence = ++requestId;
         candidates.checked = compare;
+        scope.value = "";
+        for (const option of scope.options) {
+            option.hidden = !comparisonProfile && ["new", "pending", "done"].includes(option.value);
+        }
         ranked = null;
         order.value = "fit";
         const context = element("context");
@@ -259,7 +267,14 @@
         search(1);
     };
     order.onchange = () => element("query").requestSubmit();
-    candidates.onchange = () => element("query").requestSubmit();
+    candidates.onchange = () => {
+        if (!candidates.checked) scope.value = "";
+        element("query").requestSubmit();
+    };
+    scope.onchange = () => {
+        if (scope.value) candidates.checked = true;
+        element("query").requestSubmit();
+    };
     board.onchange = () => element("query").requestSubmit();
     element("prev").onclick = () => search(page - 1);
     element("next").onclick = () => search(page + 1);

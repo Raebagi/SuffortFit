@@ -86,10 +86,11 @@ class ChatTurnService {
         }
         var user = previous == null ? ConsultationMessage.userInput(session, content, time) : previous.user();
         String answer;
+        boolean modelUnavailable;
         GuidedFollowUp.Reply guided;
         var introduction = SelfIntroduction.read(user.getContent());
         UUID noticeVersionId = null;
-        try {
+        try (var deadline = new ModelDeadline(java.time.Duration.ofSeconds(14))) {
             var profile = ageProfile.summary(id, token);
             var topic = housing == null && respondingTo == null ? CandidateRequest.topic(user.getContent()) : null;
             boolean recommend = topic != null || housing == null && CandidateRequest.matches(user.getContent())
@@ -123,6 +124,7 @@ class ChatTurnService {
             } else {
                 answer = assistant.next(history, user.getContent(), !profile.interests().isEmpty(), housingAnswered);
             }
+            modelUnavailable = deadline.unavailable();
         } catch (ProcessingTimeout timeout) {
             if (key != null && previous == null) {
                 user.markFailed();
@@ -133,6 +135,7 @@ class ChatTurnService {
             throw timeout;
         }
         var reply = ConsultationMessage.reply(session, answer, time.plus(1, ChronoUnit.MICROS), noticeVersionId);
+        if (modelUnavailable) reply.markModelUnavailable();
         if (guided != null) reply.remember(guided.state());
         user.markProcessed();
         var savedUser = messages.saveAndFlush(user);

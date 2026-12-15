@@ -12,7 +12,7 @@ import org.springframework.stereotype.Service;
 @Service
 class GuidedFollowUp {
     record Reply(String text, GuidedState state) {}
-    private record Question(String key, String label, String prompt) {}
+    private record Question(String key, String field, String label, String prompt) {}
     private static final Pattern START = Pattern.compile("^\\[(.+)] 내 조건 확인해줘$");
     private static final Pattern MONTHS = Pattern.compile("(?:아이(?:가|는)?|아기(?:가|는)?)?(\\d{1,3})개월(?:이에요|이야|입니다|됐어요)?");
     private static final Pattern CHILD_IN_TEXT = Pattern.compile("(?:아이|아기|자녀)(?:가|는)?(?:지금|현재)?(\\d{1,3})개월(?:인데|이고|이에요|입니다|이야|됐어요|됐는데)");
@@ -62,21 +62,32 @@ class GuidedFollowUp {
         Map<String, String> answers = new LinkedHashMap<>();
         if (same && !restart) answers.putAll(last.answers());
         var questions = questions(notice, profile);
+        if (same && !opening) {
+            String editField = last.editField(text);
+            if (editField != null) {
+                var target = questions.stream().filter(q -> q.field().equals(editField)).findFirst();
+                if (target.isEmpty()) return new Reply("현재 상담 정보에서는 이 질문이 필요하지 않아요.", last);
+                return new Reply("이 항목만 다시 확인할게요.\n" + target.get().prompt(),
+                        new GuidedState(selectedTitle, notice.url(), revision, answers, target.get().key()));
+            }
+        }
         String intro = opening || !same || restart || resume ? "‘" + selectedTitle + "’ 조건을 살펴볼게요.\n" : "";
         if (opening && !start.matches()) {
             var child = CHILD_IN_TEXT.matcher(shortText);
-            var question = questions.stream().filter(q -> q.key().equals("CHILD_MONTHS")).findFirst();
+            var question = questions.stream().filter(q -> q.field().equals("CHILD_MONTHS")).findFirst();
             if (question.isPresent() && child.find()) {
                 String months = child.group(1);
                 if (!child.find()) {
                     String value = parse(months + "개월", question.get());
                     if (value != null) {
                         answers.put("CHILD_MONTHS", value);
+                        compareRelated(questions, question.get(), months + "개월", answers);
                         intro += "말씀하신 " + months + "개월을 공고의 아동 월령과 비교했어요.\n";
                     }
                 }
             }
         }
+        boolean answered = false;
         String detail = start.matches() ? null : detail(notice, text);
         if (detail != null && same && !opening && last.pending() == null) return new Reply(detail, last);
         if (detail != null) intro += detail + "\n\n";
@@ -90,13 +101,21 @@ class GuidedFollowUp {
             var pending = questions.stream().filter(q -> q.key().equals(pendingKey)).findFirst();
             if (pending.isPresent()) {
                 var question = pending.get();
-                String value = parse(shortText, question);
+                String answer = text.replaceAll("\\s+", "").replaceFirst("[.!。]+$", "");
+                String value = parse(answer, question);
                 if (value == null) {
                     if (shortText.matches(".*(년생|살이에요|이사했어요).*")) return null;
                     intro = shortText.contains("왜") ? "공고에 ‘" + question.label() + "’ 조건이 있어서 여쭤봤어요. 답하기 어려우면 건너뛰어도 돼요.\n"
                             : "답을 확실히 이해하지 못했어요. 아래에서 고르거나 건너뛸 수 있어요.\n";
                 } else {
+                    answered = true;
+                    if (answers.containsKey(question.key())) {
+                        // A corrected number can change every threshold for this field.
+                        questions.stream().filter(q -> q.field().equals(question.field()))
+                                .forEach(q -> answers.remove(q.key()));
+                    }
                     answers.put(question.key(), value);
+                    compareRelated(questions, question, answer, answers);
                     intro = switch (value) {
                         case "일치" -> "말씀하신 내용은 이 조건에 맞아요.\n";
                         case "불일치" -> "이 조건은 맞지 않는다고 하셨네요.\n";
@@ -105,8 +124,15 @@ class GuidedFollowUp {
                 }
             }
         }
+        if (same && (!opening || start.matches()) && !restart && last.pending() != null && last.answers().containsKey(last.pending())
+                && !answered) {
+            String pendingKeyForEdit = last.pending();
+            var editing = questions.stream().filter(q -> q.key().equals(pendingKeyForEdit)).findFirst();
+            if (editing.isPresent()) return new Reply(intro + editing.get().prompt(), last);
+        }
+        boolean multiple = questions.stream().map(Question::field).distinct().count() < questions.size();
         boolean mismatch = answers.containsValue("불일치");
-        var next = questions.stream().filter(q -> !mismatch && !answers.containsKey(q.key())).findFirst();
+        var next = questions.stream().filter(q -> (multiple || !mismatch) && !answers.containsKey(q.key())).findFirst();
         var state = new GuidedState(selectedTitle, notice.url(), revision, answers, next.map(Question::key).orElse(null));
         if (next.isPresent()) {
             String bridge = detail != null && !opening ? "그럼 이어서 확인할게요. " : "";
@@ -119,7 +145,8 @@ class GuidedFollowUp {
         } else {
             summary.append("지금 추가로 여쭤볼 조건은 없어요.");
         }
-        if (mismatch) summary.append("\n맞지 않는 조건이 있어 추가 질문은 멈췄어요. 예외가 있는지 원문에서 확인해보세요.");
+        if (multiple) summary.append("\n대상 유형별로 기준이 다를 수 있어요. 원문에서 본인에게 적용되는 조건을 확인해주세요.");
+        else if (mismatch) summary.append("\n맞지 않는 조건이 있어 추가 질문은 멈췄어요. 예외가 있는지 원문에서 확인해보세요.");
         else summary.append("\n접수 기간과 남은 요건은 아래 원문에서 확인해주세요.");
         return new Reply(summary.toString(), state);
     }
@@ -138,7 +165,8 @@ class GuidedFollowUp {
             String term = c.expression();
             String prompt = switch (c.field()) {
                 case CHILD_MONTHS -> "아이가 지금 " + term.replaceFirst("아동$|영유아$|유아$|영아$|자녀$", "").strip() + " 사이인가요? 개월 수로 답해도 돼요.";
-                case MEDIAN_INCOME -> "가구 소득이 ‘" + term + "’에 해당하나요? 정확한 금액은 적지 않아도 돼요.";
+                case MEDIAN_INCOME -> "가구 소득이 ‘" + term + "’에 해당하나요? 중위소득 비율(예: 120%)로 답해도 돼요.";
+                case HOUSEHOLD_SIZE -> "공고 조건은 " + term + "입니다. 몇 인 가구인가요? (예: 3인 가구)";
                 case RESIDENCE -> term.contains("주민등록")
                         ? "거주지와 주민등록지는 다를 수 있어요. 공고 기준일에 안산시에 주민등록이 되어 있었나요?"
                         : profile.region() != null && "CONFIRMED".equals(profile.region().state()) ? null
@@ -147,20 +175,61 @@ class GuidedFollowUp {
                 case EMPLOYMENT -> "현재 ‘" + term + "’에 해당하시나요?";
                 case AGE -> null;
             };
-            if (prompt != null) questions.putIfAbsent(c.field().name(), new Question(c.field().name(), term, prompt));
+            if (prompt == null) continue;
+            String field = c.field().name();
+            String identity = field + ":" + term.replaceAll("\\s+", "").replace('％', '%');
+            // Keep the original first key so saved conversations can resume.
+            String key = questions.values().stream().anyMatch(q -> q.field().equals(field)) ? identity : field;
+            questions.putIfAbsent(identity, new Question(key, field, term, prompt));
         }
         return List.copyOf(questions.values());
     }
 
+    private static final Pattern INCOME_REPLY = Pattern.compile(
+            "(?:(?:기준)?중위소득(?:은|이)?)?(\\d{1,3}(?:\\.\\d+)?)(?:[%％]|퍼센트)(?:예요|에요|입니다|야)?");
+    private static final Pattern SIZE_REPLY = Pattern.compile(
+            "(?:가구원(?:수)?(?:는|은|이)?)?([1-9]\\d?)(?:인(?:가구)?|명)(?:이에요|예요|입니다|이야)?");
+    private static final Pattern LIMIT = Pattern.compile("(\\d+(?:\\.\\d+)?)[%％인명](이상|초과|이하|미만)");
+
+    private void compareRelated(List<Question> questions, Question current, String answer, Map<String, String> answers) {
+        if (!MONTHS.matcher(answer).matches() && !INCOME_REPLY.matcher(answer).matches()
+                && !SIZE_REPLY.matcher(answer).matches()) return;
+        for (var other : questions) {
+            if (!other.field().equals(current.field()) || answers.containsKey(other.key())) continue;
+            String result = parse(answer, other);
+            if (result != null) answers.put(other.key(), result);
+        }
+    }
+
+    private String compareLimit(String text, Question question, Pattern format) {
+        var answer = format.matcher(text);
+        var limit = LIMIT.matcher(question.label().replaceAll("\\s+", ""));
+        if (!answer.matches() || !limit.find()) return null;
+        int comparison = new java.math.BigDecimal(answer.group(1)).compareTo(new java.math.BigDecimal(limit.group(1)));
+        boolean fits = switch (limit.group(2)) {
+            case "이상" -> comparison >= 0;
+            case "초과" -> comparison > 0;
+            case "이하" -> comparison <= 0;
+            case "미만" -> comparison < 0;
+            default -> throw new IllegalStateException();
+        };
+        return fits ? "일치" : "불일치";
+    }
+
     private String parse(String text, Question q) {
+        if (q.field().equals("MEDIAN_INCOME") && text.matches(".*[%％].*|.*퍼센트.*"))
+            return compareLimit(text, q, INCOME_REPLY);
+        if (q.field().equals("HOUSEHOLD_SIZE") && text.matches(".*\\d.*"))
+            return compareLimit(text, q, SIZE_REPLY);
+        text = text.replace("~", "");
         if (text.matches("네|네맞아요|응맞아|예맞습니다|해당됩니다|해당해|맞아용|넵|예|응|맞아|맞아요|맞습니다|해당해요|해당돼요|그렇습니다|그럼요")) return "일치";
         if (text.matches("아니|아니요|아뇨|아니에요|아닙니다|안맞아요|해당안돼요|해당하지않아요")) return "불일치";
         if (text.matches("건너뛰기|건너뛸게요|넘어가|패스|몰라|몰라요|잘모르겠어|그건잘모르겠어요|잘모르겠어요|모르겠어요|모르겠어|건너뛰어줘|모름")) return "미확인";
-        if (q.key().equals("RESIDENCE") && q.label().contains("주민등록")) {
+        if (q.field().equals("RESIDENCE") && q.label().contains("주민등록")) {
             if (text.matches("(네|응)?(주민등록도|주민등록은|주소지도|주소지는)?안산(시)?(이에요|이야|입니다|에있어요|으로되어있어요)")) return "일치";
         }
-        if (q.key().equals("HOUSING") && text.matches("무주택세대구성원(이에요|입니다|이야)") && q.label().replace(" ", "").equals("무주택세대구성원")) return "일치";
-        if (q.key().equals("CHILD_MONTHS")) {
+        if (q.field().equals("HOUSING") && text.matches("무주택세대구성원(이에요|입니다|이야)") && q.label().replace(" ", "").equals("무주택세대구성원")) return "일치";
+        if (q.field().equals("CHILD_MONTHS")) {
             var age = MONTHS.matcher(text);
             var range = RANGE.matcher(q.label());
             if (age.matches() && range.find()) {

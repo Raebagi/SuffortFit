@@ -68,7 +68,7 @@ public class OfficialNoticeCatalog {
 
     public record Step(UUID id, int ordinal, String title, String description, UUID evidenceChunkId) {}
     public record Detail(String title, String officialUrl, String applicationUrl, OffsetDateTime verifiedAt,
-                  List<String> evidence, List<String> documents, List<String> documentNotes, List<Step> steps) {}
+                  List<String> evidence, List<Integer> evidenceOrdinals, List<String> documents, List<String> documentNotes, List<Step> steps) {}
 
     @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public Detail detail(UUID versionId) {
@@ -80,13 +80,14 @@ public class OfficialNoticeCatalog {
                 select distinct description from program_document
                 where program_version_id=? and description is not null order by description
                 """, String.class, versionId);
-        var evidence = jdbc.queryForList("""
-                select e.text from evidence_chunk e where e.program_version_id=?
+        record Paragraph(int ordinal, String text) {}
+        var evidence = jdbc.query("""
+                select e.ordinal,e.text from evidence_chunk e where e.program_version_id=?
                 and not exists(select 1 from program_document d where d.evidence_chunk_id=e.id)
                 and not exists(select 1 from program_step s where s.evidence_chunk_id=e.id)
                 order by e.ordinal
                 """,
-                String.class, versionId);
+                (row, index) -> new Paragraph(row.getInt(1), row.getString(2)), versionId);
         var steps = jdbc.query("""
                 select id,ordinal,title,description,evidence_chunk_id from program_step
                 where program_version_id=? order by ordinal
@@ -97,7 +98,8 @@ public class OfficialNoticeCatalog {
                 join program p on p.id=v.program_id join data_source s on s.id=p.source_id
                 where v.id=? and s.enabled and v.verification_status='REVIEWED'
                 """, (row, index) -> new Detail(row.getString("title"), row.getString("official_url"), row.getString("application_url"),
-                row.getObject("last_verified_at", OffsetDateTime.class), evidence, documents, documentNotes, steps), versionId)
+                row.getObject("last_verified_at", OffsetDateTime.class), evidence.stream().map(Paragraph::text).toList(),
+                evidence.stream().map(Paragraph::ordinal).toList(), documents, documentNotes, steps), versionId)
                 .stream().findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 }

@@ -19,6 +19,27 @@ class ChatReplayTests {
     @org.springframework.test.context.bean.override.mockito.MockitoBean OllamaIntent intent;
 
     @Test
+    void modelFailureIsVisibleOnReplayAndDoesNotLeakToNextTurn() {
+        var session = sessions.create(true, "test");
+        var id = session.sessionId();
+        var token = session.sessionToken();
+        regions.update(id, token, session.profileVersion(), RegionProfile.Region.ANSAN);
+        onboardingAge.review(id, token, new ChatAgeProfile.Review(session.profileVersion() + 1, null, null, null));
+        String input = "도움이 필요해요";
+        org.mockito.Mockito.when(intent.classify(input)).thenAnswer(call -> {
+            ModelDeadline.markUnavailable();
+            return OllamaIntent.Topic.OTHER;
+        });
+        var key = UUID.randomUUID();
+        var first = turns.send(id, token, input, null, key);
+        assertThat(ChatController.Entry.from(first.reply()).modelUnavailable()).isTrue();
+        var replay = turns.send(id, token, input, null, key);
+        assertThat(replay.reply().getId()).isEqualTo(first.reply().getId());
+        assertThat(ChatController.Entry.from(replay.reply()).modelUnavailable()).isTrue();
+        assertThat(jdbc.queryForObject("select count(*) from message where session_id=?", Integer.class, id)).isEqualTo(2);
+        assertThat(turns.send(id, token, "아이키움 공고 찾아줘").reply().modelUnavailable()).isFalse();
+    }
+    @Test
     void timeoutResumesTheSavedMessageAndReplaysItsReply() {
         var session = sessions.create(true, "test");
         var id = session.sessionId();

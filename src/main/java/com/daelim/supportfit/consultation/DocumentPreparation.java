@@ -39,7 +39,14 @@ class DocumentPreparation {
     }
 
     record Summary(UUID versionId, String title, String officialUrl, long prepared, long total, boolean current,
-                   boolean submittedByUser, long completedSteps, long totalSteps, ApplicationRecord.Status status) {}
+                   boolean submittedByUser, long completedSteps, long totalSteps, ApplicationRecord.Status status) {
+        public String getChecklistProgram() {
+            if (!current) return null;
+            if (SampleChecklist.INTERVIEW_VERSION.equals(versionId)) return "ansan-interview-2026-v1";
+            if (RentAnswerRepository.NOTICE_VERSION.equals(versionId)) return "ansan-rent-2026-v2";
+            return null;
+        }
+    }
 
     @Transactional(readOnly=true)
     public List<Summary> overview(UUID session, String token) {

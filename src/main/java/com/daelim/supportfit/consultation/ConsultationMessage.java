@@ -32,6 +32,12 @@ public class ConsultationMessage {
     @Column(name = "guided_state", updatable = false, columnDefinition = "text")
     private GuidedState guided;
 
+    @Column(name = "model_unavailable", nullable = false, updatable = false)
+    private boolean modelUnavailable;
+
+    void markModelUnavailable() { modelUnavailable = true; }
+    boolean modelUnavailable() { return modelUnavailable; }
+
     GuidedState guided() { return guided; }
     void remember(GuidedState state) { guided = state; }
 

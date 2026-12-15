@@ -6,6 +6,49 @@ function appendPreparationDescription(container, description) {
     note.textContent = description;
     container.append(note);
 }
+function reviewHistory(sessionId, versionId) {
+    const panel = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = versionId ? "판단 이력 보기" : "전체 판단 이력 보기";
+    const content = document.createElement("div");
+    content.setAttribute("aria-live", "polite");
+    panel.append(summary, content);
+    panel.ontoggle = async () => {
+        if (!panel.open) return;
+        content.textContent = "이력을 불러오는 중입니다.";
+        try {
+            const response = await fetch("/chat/" + sessionId + "/official-review-history", {cache:"no-store"});
+            if (!response.ok) throw new Error();
+            const history = await response.json();
+            const changes = reviewChanges(history);
+            const current = history.find(entry => entry.noticeVersion === versionId);
+            const entries = history.filter(entry => !versionId || entry.noticeVersion === versionId
+                || (current?.programId && entry.programId === current.programId));
+            content.textContent = entries.length ? "" : "추가 질문에 답하면 판단 결과가 기록됩니다.";
+            for (const entry of entries) {
+                const row = document.createElement("p");
+                const date = new Date(entry.evaluatedAt).toLocaleString("ko-KR");
+                if (!versionId) {
+                    const title = document.createElement("strong");
+                    title.textContent = entry.title;
+                    content.append(title);
+                }
+                if (changes.has(entry)) {
+                    const change = document.createElement("p");
+                    change.className = "matched-evidence";
+                    change.textContent = "직전 판단과 비교 · " + changes.get(entry);
+                    content.append(change);
+                }
+                row.textContent = [entry.stale ? "이전 판단" : "현재 판단", date, entry.status, ...entry.reasons].join(" · ");
+                content.append(row);
+            }
+        } catch {
+            content.textContent = "이력을 불러오지 못했습니다. 닫았다가 다시 열어 주세요.";
+        }
+    };
+    return panel;
+}
+
 function noticeDetails(versionId, sessionId = null) {
     const details = document.createElement("details");
     const summary = document.createElement("summary");
@@ -15,6 +58,34 @@ function noticeDetails(versionId, sessionId = null) {
     details.append(summary, content);
     let loading = false;
     let loaded = false;
+    let requestedParagraph = null;
+    function focusEvidence() {
+        if (!requestedParagraph || !loaded) return;
+        const paragraphs = [...content.querySelectorAll("[data-evidence]")];
+        const matches = paragraphs.filter(row => row.dataset.evidence === String(requestedParagraph));
+        for (const row of paragraphs) {
+            row.classList.toggle("matched-evidence", matches.includes(row));
+        }
+        let target = matches[0];
+        content.querySelector(".missing-evidence")?.remove();
+        if (!target) {
+            target = document.createElement("p");
+            target.className = "missing-evidence";
+            target.tabIndex = -1;
+            target.textContent = "연결된 문단을 찾지 못했습니다. 공고 제목을 눌러 공식 원문을 확인하세요.";
+            content.prepend(target);
+        }
+        requestedParagraph = null;
+        if (!details.open) return;
+        target.focus({preventScroll:true});
+        target.scrollIntoView({block:"center"});
+    }
+    details.addEventListener("show-evidence", event => {
+        requestedParagraph = event.detail;
+        details.open = true;
+        if (loaded) focusEvidence();
+        else if (!loading) details.ontoggle();
+    });
     details.ontoggle = async () => {
         if (!details.open || loading || loaded) return;
         loading = true;
@@ -27,9 +98,11 @@ function noticeDetails(versionId, sessionId = null) {
             }
             if (!response.ok) throw new Error();
             const detail = await response.json();
-            content.replaceChildren(...detail.evidence.map(text => {
+            content.replaceChildren(...detail.evidence.map((text, index) => {
                 const paragraph = document.createElement("p");
                 paragraph.textContent = text;
+                paragraph.dataset.evidence = detail.evidenceOrdinals?.[index] ?? "";
+                paragraph.tabIndex = -1;
                 return paragraph;
             }));
             if (!detail.evidence.length) content.textContent = "세부 내용은 원문을 확인해주세요.";
@@ -88,7 +161,10 @@ function noticeDetails(versionId, sessionId = null) {
             loaded = true;
         } catch {
             content.textContent = "상세 내용을 불러오지 못했습니다. 접었다가 다시 열어주세요.";
-        } finally { loading = false; }
+        } finally {
+            loading = false;
+            focusEvidence();
+        }
     };
     return details;
 }
@@ -168,6 +244,47 @@ async function showSubmission(content, sessionId, versionId) {
     catch { status.textContent = "제출 기록을 불러오지 못했습니다."; button.textContent = "다시 확인"; }
     finally { button.disabled = false; }
 }
+function updateRemainingItems(items) {
+    const article = items.closest("article[data-version]");
+    if (!article) return;
+    const onlyRemaining = article.dataset.remaining === "true";
+    const labels = items.querySelectorAll(":scope > label");
+    let remaining = 0;
+    for (const label of labels) {
+        const done = label.querySelector("input").checked;
+        label.hidden = onlyRemaining && done;
+        if (!done) remaining++;
+    }
+    if (onlyRemaining && labels.length && !remaining) {
+        const complete = document.createElement("p");
+        complete.className = "all-prepared";
+        complete.textContent = "이 목록은 모두 완료했어요.";
+        items.append(complete);
+    }
+}
+
+function remainingItemsButton(article) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "quiet";
+    button.textContent = "미완료 항목만 보기";
+    button.setAttribute("aria-pressed", "false");
+    button.onclick = () => {
+        const enabled = article.dataset.remaining !== "true";
+        article.dataset.remaining = String(enabled);
+        button.setAttribute("aria-pressed", String(enabled));
+        button.textContent = enabled ? "완료 항목도 보기" : "미완료 항목만 보기";
+        if (enabled) {
+            for (const panel of article.querySelectorAll(":scope > details")) panel.open = true;
+        }
+        for (const items of article.querySelectorAll(".check-items")) {
+            items.querySelector(".all-prepared")?.remove();
+            updateRemainingItems(items);
+        }
+    };
+    return button;
+}
+
 async function showPreparationProgress(content, sessionId, versionId, kind) {
     const path = "/chat/" + sessionId + "/versions/" + versionId + "/" + kind;
     const panel = document.createElement("div");
@@ -220,6 +337,7 @@ async function showPreparationProgress(content, sessionId, versionId, kind) {
             appendPreparationDescription(label, item.description);
             return label;
         }));
+        updateRemainingItems(panel);
     }
     await load();
 }
@@ -245,17 +363,22 @@ function noticeQuestions(notice) {
 function groupNoticeCards(panel, cards) {
     const current = document.createElement("section");
     const previous = document.createElement("details");
+    const closed = document.createElement("details");
+    closed.id = "closed-notices";
+    closed.open = !!panel.querySelector("#closed-notices[open]");
+    closed.append(document.createElement("summary"));
     const explanation = document.createElement("p");
     explanation.className = "no-current-notice";
-    explanation.textContent = "현재 확인해 볼 공고가 없어요. 아래에서 마감일과 맞지 않는 조건을 확인할 수 있어요.";
-    current.className = previous.className = "notice-group";
+    explanation.textContent = "현재 조건에 맞는 진행 중 공고가 없어요. 아래에서 다른 공고를 확인하세요.";
+    current.className = previous.className = closed.className = "notice-group";
     current.append(document.createElement("h3"));
     previous.append(document.createElement("summary"));
     for (const card of cards) {
-        const secondary = card.dataset.recruitmentStatus === "CLOSED" || card.dataset.mismatch === "true";
-        (secondary ? previous : current).append(card);
+        if (card.dataset.recruitmentStatus === "CLOSED") closed.append(card);
+        else if (card.dataset.mismatch === "true") previous.append(card);
+        else current.append(card);
     }
-    panel.replaceChildren(current, explanation, previous);
+    panel.replaceChildren(current, explanation, previous, closed);
 }
 
 function filterNotices() {
@@ -266,7 +389,9 @@ function filterNotices() {
     const cards = byId("official-notices").querySelectorAll(".notice-group > article");
     let visible = 0;
     for (const card of cards) {
-        card.hidden = Boolean((selected && card.dataset.recruitmentStatus !== selected)
+        const periodMismatch = selected === "WEEK" ? card.dataset.soon !== "true"
+                : selected && card.dataset.recruitmentStatus !== selected;
+        card.hidden = Boolean(periodMismatch
                 || (category && card.dataset.category !== category)
                 || (region && card.dataset.region !== region)
                 || words.some(word => !card.dataset.searchText.includes(word)));
@@ -276,7 +401,7 @@ function filterNotices() {
         const count = group.querySelectorAll(":scope > article:not([hidden])").length;
         group.hidden = count === 0;
         const secondary = group.tagName === "DETAILS";
-        const label = secondary ? "마감 또는 조건 불일치" : "확인해 볼 공고";
+        const label = group.id === "closed-notices" ? "마감된 공고 보기" : secondary ? "내 조건과 맞지 않는 공고" : "확인해 볼 공고";
         group.firstElementChild.textContent = label + " · " + count + "건";
         if (secondary && count && (selected || category || region || words.length)) group.open = true;
     }
@@ -284,6 +409,18 @@ function filterNotices() {
     if (explanation) explanation.hidden = !visible || !byId("official-notices").querySelector("section.notice-group").hidden;
     byId("period-empty").hidden = !cards.length || visible > 0;
 }
+function orderNotices() {
+    const deadline = byId("notice-order").value === "deadline";
+    for (const group of byId("official-notices").querySelectorAll(".notice-group")) {
+        const cards = [...group.querySelectorAll(":scope > article")];
+        cards.sort((a, b) => {
+            const byDate = deadline ? a.dataset.deadline.localeCompare(b.dataset.deadline) : 0;
+            return byDate || Number(a.dataset.rank) - Number(b.dataset.rank);
+        });
+        group.append(...cards);
+    }
+}
+byId("notice-order").onchange = orderNotices;
 byId("notice-period").onchange = filterNotices;
 byId("notice-category").onchange = filterNotices;
 byId("notice-region").onchange = filterNotices;
@@ -293,12 +430,56 @@ function clearNoticeFilters() {
     byId("notice-category").value = "";
     byId("notice-region").value = "";
     byId("notice-period").value = "";
+    byId("notice-order").value = "";
+    orderNotices();
 }
-byId("clear-period").onclick = () => {
+byId("reset-filters").onclick = byId("clear-period").onclick = () => {
+    byId("notice-filters").open = true;
     clearNoticeFilters();
     filterNotices();
     byId("notice-query").focus();
 };
+function downloadText(data, type, filename) {
+    const url = URL.createObjectURL(new Blob([data], {type:type + ";charset=utf-8"}));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+function calendarControl(notice) {
+    const panel = document.createElement("details");
+    const summary = document.createElement("summary");
+    const deadline = calendarDate(notice);
+    summary.textContent = deadline ? "마감일 달력에 저장" : "공고 확인 일정 만들기";
+    const label = document.createElement("label");
+    const input = document.createElement("input");
+    input.type = "date";
+    input.required = true;
+    input.min = new Intl.DateTimeFormat("sv-SE", {timeZone:"Asia/Seoul"}).format(new Date());
+    input.value = deadline || "";
+    label.append(deadline ? "마감일 또는 미리 확인할 날짜 " : "직접 확인할 날짜 ", input);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "quiet";
+    button.textContent = "달력 파일 받기 (.ics)";
+    const feedback = document.createElement("p");
+    feedback.setAttribute("role", "status");
+    button.onclick = () => {
+        if (!input.reportValidity()) return;
+        const data = noticeCalendar(notice, input.value);
+        if (!data) {
+            feedback.textContent = "오늘 이후의 날짜를 선택해 주세요.";
+            return;
+        }
+        downloadText(data, "text/calendar", "SupportFit-" + input.value + ".ics");
+        feedback.textContent = "받은 파일을 달력 앱에서 열어 일정을 추가하세요.";
+    };
+    panel.append(summary, label, button, feedback);
+    return panel;
+}
+
 async function loadNotices() {
     if (!byId("official-panel").open) return;
     const panel = byId("official-notices");
@@ -306,7 +487,9 @@ async function loadNotices() {
     const sequence = ++noticeRequest;
     const sessionId = id;
     try {
-        const response = await fetch(sessionId ? "/chat/" + sessionId + "/official-matches" : "/api/v1/official-notices", {cache:"no-store"});
+        const response = await fetch(sessionId ? "/chat/" + sessionId + "/official-matches" : "/api/v1/official-notices", sessionId
+            ? {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}", cache:"no-store"}
+            : {cache:"no-store"});
         if (response.status === 429 && sequence === noticeRequest && sessionId === id) {
             panel.textContent = response.headers.get("Retry-After") + "초 후 다시 열어주세요.";
             return;
@@ -319,7 +502,7 @@ async function loadNotices() {
         const data = await response.json();
         if (sequence !== noticeRequest || sessionId !== id) return;
         const notices = sessionId ? data.candidates : data.map(notice => ({notice}));
-        groupNoticeCards(panel, notices.map(({notice, assessment, reasons, guided, interview, askHousing}) => {
+        groupNoticeCards(panel, notices.map(({notice, assessment, reasons, guided, interview, askHousing, evidenceOrdinals}, rank) => {
             const article = document.createElement("article");
             article.dataset.recruitmentStatus = notice.recruitmentStatus ?? "UNKNOWN";
             article.dataset.category = notice.category;
@@ -333,7 +516,11 @@ async function loadNotices() {
             const meta = document.createElement("div");
             meta.className = "notice-meta";
             const recruitment = document.createElement("strong");
-            recruitment.textContent = notice.status;
+            const {label:countdown, soon} = noticeTiming(notice);
+            recruitment.textContent = countdown ? notice.status + " · " + countdown : notice.status;
+            article.dataset.rank = rank;
+            article.dataset.deadline = notice.recruitmentStatus === "OPEN" && notice.end ? notice.end : "9999-12-31";
+            article.dataset.soon = String(soon);
             meta.append(recruitment, link);
             const title = document.createElement("h4");
             title.textContent = notice.title;
@@ -349,20 +536,41 @@ async function loadNotices() {
             const source = document.createElement("small");
             source.textContent = notice.agency + " · 원문 확인 " + new Date(notice.verifiedAt).toLocaleString("ko-KR", {timeZone:"Asia/Seoul"}) + " (한국시간)";
             article.append(meta, title, period, source);
+            if (notice.recruitmentStatus !== "CLOSED") article.append(calendarControl(notice));
+            const detailPanel = noticeDetails(notice.versionId, sessionId);
             if (assessment) {
                 const evaluation = document.createElement("div");
                 evaluation.className = "personal-assessment";
                 const status = document.createElement("strong");
+                evaluation.dataset.state = assessment;
                 status.textContent = assessment;
                 const reasonList = document.createElement("ul");
                 for (const reason of reasons) {
                     const item = document.createElement("li");
-                    item.textContent = reason;
+                    item.textContent = reason + " ";
+                    const ordinal = evidenceOrdinals?.[reason];
+                    if (Number.isInteger(ordinal) && ordinal > 0) {
+                        const evidence = document.createElement("button");
+                        evidence.type = "button";
+                        evidence.className = "quiet";
+                        evidence.textContent = "근거 " + ordinal + "번 문단";
+                        evidence.setAttribute("aria-label", reason + " 근거 보기");
+                        evidence.onclick = () => detailPanel.dispatchEvent(new CustomEvent("show-evidence", {detail:ordinal}));
+                        item.append(evidence);
+                    } else {
+                        const original = document.createElement("a");
+                        original.href = notice.officialUrl;
+                        original.target = "_blank";
+                        original.rel = "noopener noreferrer";
+                        original.textContent = "공식 원문 확인 ↗";
+                        item.append(original);
+                    }
                     reasonList.append(item);
                 }
                 evaluation.append(status);
                 if (reasonList.childElementCount) evaluation.append(reasonList);
                 else if (interview?.steps.length) evaluation.append(" · 아래 면접 지원 질문에 답해주세요.");
+
                 article.append(evaluation);
             }
             if (warning) {
@@ -388,7 +596,8 @@ async function loadNotices() {
                 article.append(button);
             }
             if (sessionId && !byId("match-profile").hidden) article.append(noticeQuestions(notice));
-            article.append(noticeDetails(notice.versionId, sessionId));
+            if (sessionId) article.append(reviewHistory(sessionId, notice.versionId));
+            article.append(detailPanel);
             if (sessionId && interview) {
                 article.append(interviewQuestions(sessionId, interview));
                 article.append(preparationChecklist(notice, "ansan-interview-2026-v1"));
@@ -398,6 +607,7 @@ async function loadNotices() {
             }
             return article;
         }));
+        orderNotices();
         filterNotices();
         if (!notices.length) panel.textContent = data.state === "NO_MATCH" ? "확인한 지역과 관심 분야에 해당하는 공식 공고가 없습니다." : "현재 검토된 공식 공고가 없습니다.";
     } catch { if (sequence !== noticeRequest || sessionId !== id) return; panel.textContent = "공고를 불러오지 못했습니다. 접었다가 다시 열어주세요."; }
@@ -411,6 +621,10 @@ let pendingTurn = null;
 function bindChecklist(panel, program) {
     const progress = panel.querySelector('[role=status]');
     const items = panel.querySelector('.check-items');
+    panel.dataset.checklist = program;
+    panel.addEventListener("checklist-updated", () => {
+        if (panel.open) loadChecklist();
+    });
     let checklistLoad = 0;
     const checklistUrl = (suffix = "") => "/chat/" + id + "/checklist" + suffix + "?program=" + program;
     function renderChecklist(view) {
@@ -427,6 +641,11 @@ function bindChecklist(panel, program) {
                     options.method = "PUT";
                     const result = await (await request(checklistUrl("/" + step.key), options)).json();
                     if (sequence === checklistLoad) renderChecklist(result);
+                    for (const other of document.querySelectorAll("details[data-checklist]")) {
+                        if (other !== panel && other.dataset.checklist === program) {
+                            other.dispatchEvent(new Event("checklist-updated"));
+                        }
+                    }
                 } catch (error) {
                     report(error);
                     if (id && sequence === checklistLoad) await loadChecklist();
@@ -436,6 +655,7 @@ function bindChecklist(panel, program) {
             label.append(box, " " + step.label);
             return label;
         }));
+        updateRemainingItems(items);
     }
     async function loadChecklist() {
         const sequence = ++checklistLoad;
@@ -599,6 +819,8 @@ async function refreshProfile({showResults = false} = {}) {
     });
     const ready = regionPrompt.hidden && ageReviewed;
     byId("match-profile").hidden = !ready;
+    byId("match-profile").querySelector("details")?.remove();
+    if (ready) byId("match-profile").append(reviewHistory(sessionId));
     const yearText = profile.age.birthYear == null ? describeAge(profile.age) : profile.age.birthYear + "년생";
     const fields = interestBoxes.filter(box => profile.interests.includes(box.value))
         .map(box => box.parentElement.textContent.trim());
@@ -668,9 +890,25 @@ byId("show-matches").onclick = () => {
     heading.scrollIntoView({block:"nearest"});
 };
 
+function focusChatInput() {
+    byId("official-panel").open = false;
+    if (!byId("consent").hidden) byId("consent").querySelector("input").focus();
+    else if (!byId("composer").hidden) byId("message").focus();
+    else if (!byId("retry-restore").hidden) byId("retry-restore").focus();
+}
+byId("skip-chat").onclick = focusChatInput;
+byId("skip-notices").onclick = () => byId("show-matches").click();
+byId("official-panel").addEventListener("keydown", event => {
+    if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) return;
+    if (event.target.matches('input[type="search"]') && event.target.value) return;
+    event.preventDefault();
+    focusChatInput();
+});
+
 function showChat(active) {
     byId("match-profile").hidden = true;
     byId("match-facts").textContent = "";
+    byId("match-profile").querySelector("details")?.remove();
     byId("welcome").hidden = active;
     byId("thread").hidden = !active;
     byId("official-heading").textContent = active ? "내 상담 정보로 찾은 공식 공고" : "공식 공고 미리 보기";
@@ -678,6 +916,8 @@ function showChat(active) {
     byId("prepared-empty").hidden = true;
     byId("prepared-panel").hidden = !active;
     byId("prepared-panel").open = false;
+    byId("prepared-summary").hidden = true;
+    byId("prepared-summary").textContent = "";
     byId("prepared-list").replaceChildren();
     byId("official-panel").open = false;
     byId("official-notices").replaceChildren();
@@ -687,6 +927,10 @@ function showChat(active) {
     byId("consent").hidden = active;
 }
 function reset() {
+    byId("gov-query").value = "";
+    byId("gov-benefits").open = false;
+    if (benefits.length) renderBenefits();
+    clearConsultations();
     clearTimeout(expiryTimer);
     expiryDeadline = null;
     byId("pending-content").textContent = "";
@@ -696,6 +940,7 @@ function reset() {
     byId("session-expiry").removeAttribute("datetime");
     byId("session-expiry").textContent = "";
     byId("retry-restore").hidden = true;
+    byId("retry-turn").hidden = true;
     byId("show-matches").hidden = true;
     byId("region-confirm").hidden = true;
     byId("interest-edit").reset();
@@ -722,7 +967,7 @@ async function request(path, options = {}) {
     const sessionId = id;
     const response = await fetch(path, {cache:"no-store", ...options});
     if (!response.ok) {
-        if (response.status === 504) throw new Error("응답 시간이 초과됐어요. 같은 메시지를 다시 보내주세요.");
+        if (response.status === 504) throw new DOMException("AI 응답 시간이 초과됐어요. 다시 시도해 주세요.", "TimeoutError");
         if (response.status === 429) {
             const seconds = Number(response.headers.get("Retry-After"));
             throw new Error(seconds > 0 ? seconds + "초 후 메시지를 다시 보내주세요." : "잠시 후 다시 보내주세요.");
@@ -738,7 +983,41 @@ async function request(path, options = {}) {
 function jsonPost(body) {
     return {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)};
 }
+const recentConsultations = new Map();
+
+function rememberConsultation(entry) {
+    if (!entry.candidateTitle || !entry.candidateUrl) return;
+    const list = byId("recent-list");
+    let row = recentConsultations.get(entry.candidateUrl);
+    if (!row) {
+        row = document.createElement("article");
+        recentConsultations.set(entry.candidateUrl, row);
+    }
+    const title = document.createElement("strong");
+    title.textContent = entry.candidateTitle;
+    const action = document.createElement("button");
+    action.type = "button";
+    action.textContent = entry.questionPending ? "이어서 답변하기" : "결과 다시 보기";
+    action.setAttribute("aria-label", entry.candidateTitle + " " + action.textContent);
+    action.onclick = () => {
+        if (sending || !id) return;
+        sendMessage("[" + entry.candidateTitle + "] 내 조건 확인해줘", null, true);
+    };
+    row.replaceChildren(title, document.createElement("br"), action);
+    list.prepend(row);
+    byId("recent-count").textContent = recentConsultations.size + "건";
+    byId("recent-consultations").hidden = false;
+}
+
+function clearConsultations() {
+    recentConsultations.clear();
+    byId("recent-list").replaceChildren();
+    byId("recent-consultations").hidden = true;
+    byId("recent-consultations").open = false;
+}
+
 function append(entry) {
+    rememberConsultation(entry);
     byId("next-questions")?.remove();
     byId("guided-choices")?.remove();
     byId("chat-candidates")?.remove();
@@ -767,6 +1046,12 @@ function append(entry) {
         sender.textContent = "지원핏";
         const group = document.createElement("div");
         group.append(sender, bubble, time);
+        if (entry.modelUnavailable) {
+            const warning = document.createElement("p");
+            warning.setAttribute("role", "status");
+            warning.textContent = "AI 응답에 문제가 있어요. 공고 검색과 기본 상담은 계속 이용할 수 있어요.";
+            group.append(warning);
+        }
         appendGuideLinks(group, entry.content);
         if (entry.noticeVersionId) {
             const detail = noticeDetails(entry.noticeVersionId, id);
@@ -876,6 +1161,7 @@ async function sendMessage(content, respondingTo, preserveDraft = false) {
     const sessionId = id;
     const input = byId("message");
     if (sending || !content.trim()) return;
+    byId("retry-turn").hidden = true;
     sending = true;
     input.readOnly = true;
     const progress = byId("turn-progress");
@@ -901,7 +1187,10 @@ async function sendMessage(content, respondingTo, preserveDraft = false) {
         if (byId("chat-candidates")) document.dispatchEvent(new Event("chat-candidates"));
     } catch (error) {
         report(error);
-        if (pendingTurn && error instanceof TypeError) byId("notice").textContent = "전송 결과를 확인하지 못했습니다. 같은 메시지나 선택지를 다시 보내세요.";
+        if (pendingTurn && id === sessionId && (error instanceof TypeError || error.name === "TimeoutError")) {
+            byId("retry-turn").hidden = false;
+            if (error instanceof TypeError) byId("notice").textContent = "연결이 끊겨 전송 결과를 확인하지 못했어요.";
+        }
     } finally {
         progress.hidden = true;
         byId("pending-content").textContent = "";
@@ -909,6 +1198,11 @@ async function sendMessage(content, respondingTo, preserveDraft = false) {
         byId("erase").disabled = byId("send").disabled = false;
         input.focus();
     }
+};
+byId("retry-turn").onclick = () => {
+    if (!pendingTurn || sending || !id) return;
+    const {content, respondingTo} = pendingTurn;
+    sendMessage(content, respondingTo, byId("message").value !== content);
 };
 byId("message").onkeydown = event => {
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
@@ -921,6 +1215,7 @@ byId("erase").onclick = async () => {
     try {
         await request("/chat/" + id, {method:"DELETE"});
         reset();
+        focusChatInput();
         byId("notice").textContent = "대화를 삭제했습니다.";
     } catch (error) { report(error); }
 };
@@ -935,6 +1230,7 @@ async function restore() {
         if (id !== sessionId) return;
         byId("entries").replaceChildren();
         lastDate = "";
+        clearConsultations();
         candidateAnswers.clear();
         history.forEach(append);
         showChat(true);
@@ -991,6 +1287,38 @@ function interviewQuestions(sessionId, review) {
 }
 
 
+function preparationExport(article, notice, sessionId) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "quiet";
+    button.textContent = "목록 저장 (.txt)";
+    button.setAttribute("aria-label", notice.title + " 준비 목록 저장");
+    button.onclick = async () => {
+        if (sessionId !== id) return;
+        const onlyRemaining = article.dataset.remaining === "true";
+        const base = "/chat/" + sessionId;
+        const version = base + "/versions/" + notice.versionId;
+        button.disabled = true;
+        try {
+            const [documents, steps, checklist] = await Promise.all([
+                notice.total ? request(version + "/documents").then(r => r.json()) : [],
+                notice.totalSteps ? request(version + "/steps").then(r => r.json()) : [],
+                notice.checklistProgram ? request(base + "/checklist?program=" + encodeURIComponent(notice.checklistProgram))
+                    .then(r => r.json()) : {steps:[]}
+            ]);
+            if (sessionId !== id || !article.isConnected) return;
+            const text = preparationText(notice, documents, steps, checklist.steps, onlyRemaining);
+            const title = notice.title.replace(/[\\/:*?"<>|\x00-\x1f]/g, "_").slice(0, 70);
+            downloadText("\uFEFF" + text, "text/plain", title + (onlyRemaining ? "-미완료" : "-준비목록") + ".txt");
+        } catch (error) {
+            if (sessionId === id) report(error);
+        } finally {
+            button.disabled = false;
+        }
+    };
+    return button;
+}
+
 function filterPreparedNotices() {
     const status = byId("prepared-status").value;
     const cards = byId("prepared-list").querySelectorAll("article[data-version]");
@@ -1014,6 +1342,9 @@ async function loadPreparedNotices() {
         const notices = await response.json();
         const checks = await (await request("/chat/" + sessionId + "/candidate-documents")).json();
         if (sequence !== preparedRequest || id !== sessionId) return;
+        const summary = byId("prepared-summary");
+        summary.hidden = notices.length === 0;
+        summary.textContent = preparationSummary(notices);
         const existing = new Map([...list.children].map(article => [article.dataset.version, article]));
         const rows = notices.map(notice => {
             const progressText = (notice.total ? notice.prepared + " / " + notice.total + "개 서류 준비 완료" : "등록된 준비 서류 없음")
@@ -1022,7 +1353,7 @@ async function loadPreparedNotices() {
                     + (notice.status === "CANCELLED" ? " · 신청 준비 취소" : "")
                     + (notice.current ? "" : " · 이전 버전");
             const previous = existing.get(notice.versionId);
-            if (previous) {
+            if (previous && previous.dataset.current === String(notice.current) && previous.dataset.program === (notice.checklistProgram || "")) {
                 previous.dataset.status = notice.status;
                 previous.querySelector("p").textContent = progressText;
                 return previous;
@@ -1037,7 +1368,15 @@ async function loadPreparedNotices() {
             link.textContent = notice.title + " · 원문 보기";
             const progress = document.createElement("p");
             progress.textContent = progressText;
-            article.append(link, progress, noticeDetails(notice.versionId, sessionId));
+            article.dataset.current = String(notice.current);
+            article.dataset.program = notice.checklistProgram || "";
+            article.append(link, progress);
+            if (notice.total || notice.totalSteps || notice.checklistProgram) {
+                article.append(remainingItemsButton(article));
+            }
+            article.append(preparationExport(article, notice, sessionId));
+            article.append(noticeDetails(notice.versionId, sessionId));
+            if (notice.checklistProgram) article.append(preparationChecklist(notice, notice.checklistProgram));
             return article;
         });
         rows.push(...checks.map(candidatePreparationCard));
@@ -1049,7 +1388,66 @@ async function loadPreparedNotices() {
     } catch {
         if (sequence !== preparedRequest || id !== sessionId) return;
         byId("prepared-empty").hidden = true;
+        byId("prepared-summary").hidden = true;
         list.textContent = "목록을 불러오지 못했습니다. 접었다가 다시 열어주세요.";
     }
 }
 byId("prepared-panel").ontoggle = loadPreparedNotices;
+
+// Government24 public benefits have their own source and eligibility criteria.
+const govPanel = document.getElementById("gov-benefits");
+const govQuery = document.getElementById("gov-query");
+const govItems = document.getElementById("gov-results");
+const govStatus = document.getElementById("gov-status");
+let benefits = [];
+function renderBenefits() {
+    const words = govQuery.value.trim().toLowerCase().split(/\s+/);
+    const found = benefits.filter(row => words.every(w => (row.title + " " + row.description).toLowerCase().includes(w)));
+    govStatus.textContent = found.length ? found.length + "건 · 자격과 신청 기간은 정부24 원문에서 확인하세요." : "검색 결과가 없습니다. 다른 단어로 검색해 보세요.";
+    govItems.replaceChildren();
+    for (const row of found.slice(0,30)) {
+        const block = document.createElement("article");
+        const title = document.createElement("a");
+        title.href = row.url;
+        title.target = "_blank";
+        title.rel = "noopener noreferrer";
+        title.textContent = row.title + " ↗";
+        const desc = document.createElement("p");
+        desc.textContent = row.description;
+        block.append(title,desc);
+        govItems.append(block);
+    }
+    if(found.length>30) govStatus.textContent += " 상위 30건만 표시합니다. 검색어를 추가해 보세요.";
+}
+govPanel.ontoggle = async () => {
+    if (!govPanel.open || benefits.length) return;
+    try {
+        govStatus.textContent = "정부24 목록을 불러오는 중입니다.";
+        const response = await fetch("/gov24.json");
+        if (!response.ok) throw Error();
+        const rows = await response.json();
+        benefits = rows.filter(row => /^https:\/\/([a-z0-9-]+\.)*gov\.kr\//i.test(row.url));
+        govQuery.oninput = renderBenefits;
+        renderBenefits();
+    } catch {
+        govStatus.textContent = "목록을 불러오지 못했습니다. 닫았다가 다시 열어주세요.";
+    }
+};
+
+
+// Keep the public benefit browser available before consent, too.
+for (const shortcut of document.querySelectorAll("[data-jump]")) {
+    shortcut.onclick = () => {
+        const panel = byId("official-panel");
+        const target = byId(shortcut.dataset.jump);
+        panel.open = true;
+        if (target.tagName === "DETAILS") target.open = true;
+        const focus = target.querySelector("summary") && target.tagName === "DETAILS"
+            ? target.querySelector("summary") : target;
+        if (focus === target) target.tabIndex = -1;
+        requestAnimationFrame(() => {
+            focus.focus({preventScroll:true});
+            target.scrollIntoView({block:"start"});
+        });
+    };
+}

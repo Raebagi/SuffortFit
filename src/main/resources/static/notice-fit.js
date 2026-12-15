@@ -45,7 +45,7 @@ function assessNotice(conditions, profile, year) {
             }
         }
     }
-    const missing = {CHILD_MONTHS:"아동 월령", MEDIAN_INCOME:"가구 소득", HOUSING:"무주택 요건", EMPLOYMENT:"취업 상태"};
+    const missing = {CHILD_MONTHS:"아동 월령", MEDIAN_INCOME:"가구 소득", HOUSEHOLD_SIZE:"가구원 수", HOUSING:"무주택 요건", EMPLOYMENT:"취업 상태"};
     const check = Object.keys(missing).filter(key => fields.has(key)).map(key => missing[key]);
     if (check.length) notes.push(check.join("·") + " 확인 필요");
     if (conflict) return {notes, priority:-1, label:"입력 정보와 차이 있음"};
@@ -102,6 +102,40 @@ function suggestInterest(text) {
 }
 
 // Stable sorting keeps the official publication order when priorities tie.
+function reviewChanges(entries) {
+    // The API returns newest first. Compare adjacent evaluations of the same program.
+    const previous = new Map();
+    const changes = new Map();
+    for (const entry of [...entries].reverse()) {
+        const key = entry.programId || entry.noticeVersion;
+        const older = previous.get(key);
+        previous.set(key, entry);
+        if (!older) continue;
+        const notes = [];
+        if (older.noticeVersion !== entry.noticeVersion) notes.push("공고 버전 변경");
+        if (older.status !== entry.status) notes.push(older.status + " → " + entry.status);
+        else if (older.reasons.join("\n") !== entry.reasons.join("\n")) notes.push("판단 근거 변경");
+        if (notes.length) changes.set(entry, notes.join(" · "));
+    }
+    return changes;
+}
+
+function candidateScope(notice, answers) {
+    if (!notice.candidate || !notice.conditions?.some(condition => condition.field !== "AGE")) return "";
+    const answer = answers.get(notice.url);
+    if (!answer || answer.revision !== notice.checkedAt) return "new";
+    return answer.pending ? "pending" : "done";
+}
+
+function filterCandidates(rows, scope, answers) {
+    if (!scope) return rows;
+    if (scope === "documents") return rows.filter(row => row.documents?.length);
+    return rows.filter(row => {
+        const state = candidateScope(row, answers);
+        return scope === "guided" ? Boolean(state) : state === scope;
+    });
+}
+
 function orderCandidates(notices, profile, year, today, answers) {
     return notices.map(notice => {
         const fit = assessCandidate(notice, profile, year, answers);
@@ -174,4 +208,103 @@ function noticeAgeBounds(expression) {
     return {이상:[age, Infinity], 초과:[age + 1, Infinity], 이하:[0, age], 미만:[0, age - 1]}[single[2]];
 }
 
-if (typeof module !== "undefined") module.exports = {suggestInterest, assessCandidate, orderCandidates, assessNotice, compareNoticeConditions, noticeAgeBounds};
+function noticeTiming(notice, now = new Date()) {
+    const unknown = {label:"", soon:false};
+    const open = notice.recruitmentStatus === "OPEN";
+    const upcoming = notice.recruitmentStatus === "UPCOMING";
+    const target = open ? notice.end : notice.start;
+    if ((!open && !upcoming) || !target) return unknown;
+    const today = new Intl.DateTimeFormat("sv-SE", {timeZone:"Asia/Seoul"}).format(now);
+    const days = (Date.parse(target) - Date.parse(today)) / 86400000;
+    if (!Number.isInteger(days) || days < 0) return unknown;
+    if (open) return {label:days === 0 ? "오늘 마감" : "마감 D-" + days, soon:days <= 7};
+    return {label:days === 0 ? "오늘 접수 시작" : "접수 시작 D-" + days, soon:false};
+}
+
+function calendarDate(notice, now = new Date()) {
+    if (!["OPEN", "UPCOMING"].includes(notice.recruitmentStatus)) return null;
+    if (notice.periodCheckResult && notice.periodCheckResult !== "MATCHED") return null;
+    if (!notice.start || !notice.end || notice.start > notice.end) return null;
+    const today = new Intl.DateTimeFormat("sv-SE", {timeZone:"Asia/Seoul"}).format(now);
+    return notice.end >= today ? notice.end : null;
+}
+
+function calendarText(value) {
+    return value.replace(/\\/g, "\\\\").replace(/\r\n?|\n/g, "\\n").replace(/[,;]/g, "\\$&");
+}
+
+function foldCalendarLine(line) {
+    const encoder = new TextEncoder();
+    let result = "";
+    let bytes = 0;
+    for (const character of line) {
+        const size = encoder.encode(character).length;
+        if (bytes + size > 75) {
+            result += "\r\n ";
+            bytes = 1;
+        }
+        result += character;
+        bytes += size;
+    }
+    return result;
+}
+
+function noticeCalendar(notice, date, now = new Date()) {
+    const day = new Date(date + "T00:00:00Z");
+    const today = new Intl.DateTimeFormat("sv-SE", {timeZone:"Asia/Seoul"}).format(now);
+    if (!Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== date || date < today) return null;
+    const deadline = calendarDate(notice, now) === date;
+    const action = deadline ? "신청 마감" : "공고 확인";
+    const note = deadline ? "마감 시각과 변경 사항을 공식 원문에서 확인하세요." : "직접 지정한 확인 일정입니다. 신청 기간은 공식 원문에서 확인하세요.";
+    const stamp = now.toISOString().slice(0, 19).replace(/[-:]/g, "") + "Z";
+    const start = date.replaceAll("-", "");
+    day.setUTCDate(day.getUTCDate() + 1);
+    const end = day.toISOString().slice(0, 10).replaceAll("-", "");
+    return [
+        "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//SupportFit//Notice Calendar//KO",
+        "BEGIN:VEVENT", "UID:" + notice.versionId + "-" + start + "@supportfit.local",
+        "DTSTAMP:" + stamp, "DTSTART;VALUE=DATE:" + start, "DTEND;VALUE=DATE:" + end,
+        "SUMMARY:" + calendarText("[" + action + "] " + notice.title),
+        "DESCRIPTION:" + calendarText([notice.agency, note, notice.officialUrl].join("\n")),
+        "TRANSP:TRANSPARENT", "END:VEVENT", "END:VCALENDAR", ""
+    ].map(foldCalendarLine).join("\r\n");
+}
+
+function preparationSummary(notices) {
+    const active = notices.filter(item => item.status === "PREPARING" && item.current);
+    const submitted = notices.filter(item => item.status === "SUBMITTED_BY_USER").length;
+    let documents = 0;
+    let steps = 0;
+    let unlisted = 0;
+    for (const item of active) {
+        documents += Math.max(0, item.total - item.prepared);
+        steps += Math.max(0, item.totalSteps - item.completedSteps);
+        if (!item.total && !item.totalSteps) unlisted++;
+    }
+    const lines = ["현재 공고 준비 중 " + active.length + "건 · 제출 기록 " + submitted + "건"];
+    if (active.length > unlisted) lines.push("남은 서류 " + documents + "개 · 남은 신청 단계 " + steps + "개");
+    if (unlisted) lines.push("등록된 서류·단계가 없는 " + unlisted + "건은 원문을 확인하세요.");
+    return lines.join("\n");
+}
+
+function preparationText(notice, documents, steps, checklist, onlyRemaining) {
+    const lines = [notice.title, notice.officialUrl, onlyRemaining ? "미완료 항목" : "신청 준비 목록"];
+    if (!notice.current) lines.push("이전 공고입니다. 최신 공고를 확인하세요.");
+    function section(title, items) {
+        if (!items.length) return;
+        lines.push("", title);
+        const visible = items.filter(item => !onlyRemaining || !item.prepared);
+        if (!visible.length) lines.push("모두 완료");
+        for (const item of visible) {
+            lines.push((item.prepared ? "[완료] " : "[ ] ") + item.name);
+            if (item.description) lines.push("  " + item.description);
+        }
+    }
+    section("준비 서류", documents);
+    section("신청 단계", steps.map((step, index) => ({...step, name:(index + 1) + ". " + step.name})));
+    section("확인 사항", checklist.map(step => ({name:step.label, prepared:step.done})));
+    if (!documents.length) lines.push("", "제출 서류는 공고 원문에서 확인하세요.");
+    return lines.join("\r\n");
+}
+
+if (typeof module !== "undefined") module.exports = {reviewChanges, candidateScope, filterCandidates, suggestInterest, assessCandidate, orderCandidates, assessNotice, preparationText, preparationSummary, compareNoticeConditions, noticeAgeBounds, noticeTiming, calendarDate, noticeCalendar};

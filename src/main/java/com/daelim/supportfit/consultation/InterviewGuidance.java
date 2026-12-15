@@ -25,7 +25,7 @@ class InterviewGuidance {
         Field(String question, String label) { this.question = question; this.label = label; }
     }
     record Step(Field field, String question, Answer answer) {}
-    record Review(int revision, String status, List<String> reasons, List<Step> steps) {}
+    record Review(int revision, String status, List<String> reasons, List<Step> steps, java.util.Map<String,Integer> evidenceOrdinals) {}
     private final JdbcTemplate jdbc;
     private final ConsultationSessionService sessions;
     private final EntityManager entities;
@@ -57,6 +57,7 @@ class InterviewGuidance {
         }, id);
         var steps = new ArrayList<Step>();
         var reasons = new ArrayList<String>();
+        var sources = new java.util.LinkedHashMap<String,Integer>();
         var today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul"));
         Boolean eligible = age.matchesBirthYearRange(today, 18, 39);
         if ("CONFIRMED".equals(age.state()) && age.ageBasis() == ChatAgeProfile.Basis.INTERNATIONAL
@@ -77,12 +78,15 @@ class InterviewGuidance {
             reasons.add(field.label + switch (answer) {
                 case YES -> " 확인됨"; case NO -> " 조건 불일치"; case UNKNOWN -> " 추가 확인 필요";
             });
+            sources.put(reasons.get(reasons.size() - 1), field == Field.INTERVIEW ? 2 : 1);
             mismatch |= answer == Answer.NO;
         }
         boolean complete = answers.size() == Field.values().length && !answers.containsValue(Answer.UNKNOWN);
         String status = mismatch ? "조건 불일치" : complete ? "조건 충족 가능" : "추가 확인 필요";
         if (complete && !mismatch) reasons.add("남은 예산과 접수 가능 일정은 안산시에서 확인하세요.");
-        return new Review(revision, status, reasons, steps);
+        if (complete && !mismatch) sources.put(reasons.get(reasons.size() - 1), 3);
+        for (var reason : reasons) sources.putIfAbsent(reason, 1);
+        return new Review(revision, status, reasons, steps, sources);
     }
 
     @Transactional
