@@ -32,3 +32,8 @@ tasks.named('test') {
     systemProperty 'supportfit.ansan.directory', layout.buildDirectory.dir('test-ansan').get().asFile.absolutePath
     useJUnitPlatform()
 }
+
+tasks.register('collectAnsanHwpx', JavaExec) {
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'com.daelim.supportfit.program.AnsanHwpxCollector'
+}

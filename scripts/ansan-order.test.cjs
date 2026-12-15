@@ -38,6 +38,8 @@ test("발췌한 접수 종료일 다음 날부터만 우선순위를 낮춘다",
 });
 
 test("날짜 뒤에 접수 시각이 있어도 종료일 다음 날부터 지난 기간으로 표시", () => {
+    const hwpx = {conditions:[residence], evidence:"[HWPX] 접수기간 : 2026. 11. 19.(목) ~ 11. 26.(목) 09:00~18:00"};
+    assert.equal(orderCandidates([hwpx], profile, 2026, "2026-11-27")[0].fit.priority, -2);
     const notice = {conditions:[residence], evidence:"접수기간 : 2026. 11. 18.(수) 10:00 ~ 11. 26.(목) 18:00"};
     assert.equal(orderCandidates([notice], profile, 2026, "2026-11-27")[0].fit.priority, -2);
     assert.equal(orderCandidates([notice], profile, 2026, "2026-11-26")[0].fit.priority, 2);
