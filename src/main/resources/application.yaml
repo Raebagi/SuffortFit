@@ -17,4 +17,5 @@ supportfit:
   privacy-version: local-v1
   review-key: ${SUPPORTFIT_REVIEW_KEY:}
   ai:
+    conversation-model: ${SUPPORTFIT_CONVERSATION_MODEL:qwen3:8b}
     local-model: ${SUPPORTFIT_LOCAL_MODEL:}

@@ -30,6 +30,7 @@ dependencies {
 }
 
 tasks.named('test') {
+    systemProperty 'supportfit.ai.conversation-model', ''
     systemProperty 'supportfit.ansan.directory', layout.buildDirectory.dir('test-ansan').get().asFile.absolutePath
     useJUnitPlatform()
 }

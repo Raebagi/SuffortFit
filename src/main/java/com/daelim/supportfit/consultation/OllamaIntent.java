@@ -57,8 +57,12 @@ class OllamaIntent {
         }
     }
 
+    static boolean identifying(String input) {
+        return IDENTIFYING_INPUT.matcher(Normalizer.normalize(input, Normalizer.Form.NFKC)).find();
+    }
+
     private <E extends Enum<E>> E classify(String input, String instruction, Class<E> type, E fallback) {
-        if (model.isBlank() || IDENTIFYING_INPUT.matcher(Normalizer.normalize(input, Normalizer.Form.NFKC)).find()) {
+        if (model.isBlank() || identifying(input)) {
             return fallback;
         }
         var schema = Map.of("type", "object", "properties", Map.of("topic",
