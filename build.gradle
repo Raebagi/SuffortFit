@@ -19,6 +19,7 @@ repositories {
 }
 
 dependencies {
+    implementation 'org.apache.pdfbox:pdfbox:3.0.8'
     implementation 'org.jsoup:jsoup:1.22.1'
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     implementation 'org.springframework.boot:spring-boot-starter-validation'
@@ -33,7 +34,11 @@ tasks.named('test') {
     useJUnitPlatform()
 }
 
-tasks.register('collectAnsanHwpx', JavaExec) {
-    classpath = sourceSets.main.runtimeClasspath
-    mainClass = 'com.daelim.supportfit.program.AnsanHwpxCollector'
+['Hwpx', 'Pdf'].each { format ->
+    tasks.register("collectAnsan" + format, JavaExec) {
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'com.daelim.supportfit.program.AnsanAttachmentCollector'
+        args format.toLowerCase()
+        maxHeapSize = '256m'
+    }
 }

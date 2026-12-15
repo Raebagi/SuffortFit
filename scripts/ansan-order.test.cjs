@@ -44,3 +44,16 @@ test("날짜 뒤에 접수 시각이 있어도 종료일 다음 날부터 지난
     assert.equal(orderCandidates([notice], profile, 2026, "2026-11-27")[0].fit.priority, -2);
     assert.equal(orderCandidates([notice], profile, 2026, "2026-11-26")[0].fit.priority, 2);
 });
+test("PDF 일반 모집과 대기 접수 일정을 분리한다", () => {
+    const evidence = "[PDF] 모집기간 : 2026.9.7 ~ 9.11\n[PDF] 미달 및 대기 접수기간 : 2026.9.14 ~ 9.16";
+    const fit = today => orderCandidates([{conditions:[residence], evidence}], profile, 2026, today)[0].fit;
+    assert.equal(fit("2026-09-10").inPeriod, true);
+    assert.match(fit("2026-09-12").notes[0], /미달·대기 접수 2026-09-14부터/);
+    assert.match(fit("2026-09-16").notes[0], /미달·대기 접수 2026-09-16까지/);
+    assert.equal(fit("2026-09-17").priority, -2);
+});
+
+test("조건이 같으면 날짜상 접수 기간인 후보가 먼저 나온다", () => {
+    const rows = ["", "접수기간 : 2026.12.14 ∼ 12.18"].map(evidence => ({conditions:[residence], evidence}));
+    assert.equal(orderCandidates(rows, profile, 2026, "2026-12-15")[0].fit.inPeriod, true);
+});
