@@ -592,6 +592,9 @@ async function refreshProfile({showResults = false} = {}) {
         ? " · 대화에서 읽은 출생연도를 확인해주세요." : " · 태어난 해를 네 자리로 입력해주세요.");
     if (step === 2) prompt.textContent = [regionText, describeAge(profile.age)].filter(Boolean).join(" · ");
     byId("show-matches").hidden = step !== 2;
+    const guides = byId("wider-guides");
+    guides.replaceChildren();
+    if (step === 2) renderSupportGuides(guides, comparisonProfile);
     document.querySelectorAll(".journey li").forEach((item, index) => {
         if (index === step) item.setAttribute("aria-current", "step");
         else item.removeAttribute("aria-current");
@@ -706,6 +709,7 @@ function reset() {
     pendingTurn = null;
     byId("housing-edit").hidden = true;
     comparisonProfile = null;
+    byId("wider-guides").replaceChildren();
     candidateAnswers.clear();
     if (byId("ansan-search").open) byId("ansan-search").close();
     byId("ansan-results").replaceChildren();
