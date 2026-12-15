@@ -22,9 +22,12 @@ class ChatTurnService {
     private final NoticeQuestions questions;
     private final GuidedFollowUp followUp;
     private final ChatSendLimit sendLimit;
+    private final SupportConversation conversation;
 
     ChatTurnService(ConsultationSessionService sessions, ChatMessages messages, LocalFollowUp assistant,
-            EntityManager entities, ChatAgeProfile ageProfile, JdbcTemplate jdbc, NoticeQuestions questions, ChatSendLimit sendLimit, GuidedFollowUp followUp) {
+            EntityManager entities, ChatAgeProfile ageProfile, JdbcTemplate jdbc, NoticeQuestions questions, ChatSendLimit sendLimit,
+            GuidedFollowUp followUp, SupportConversation conversation) {
+        this.conversation = conversation;
         this.followUp = followUp;
         this.sendLimit = sendLimit;
         this.questions = questions;
@@ -96,7 +99,13 @@ class ChatTurnService {
             boolean newRegion = profile.region() == null && introduction.ansan();
             boolean newYear = profile.age().state() == null && introduction.birthYear() != null;
             var guidance = housing == null && !recommend && guided == null && !newRegion && !newYear ? questions.answer(user.getContent(), history) : java.util.Optional.<NoticeQuestions.Answer>empty();
-            if (housing != null) {
+            boolean freeText = housing == null && guided == null && !newRegion && !newYear
+                    && respondingTo == null && !user.getContent().startsWith("[")
+                    && (guidance.isEmpty() || guidance.get().text().startsWith("어떤 공고가 궁금하세요?"));
+            var generated = freeText ? conversation.reply(history, user.getContent(), profile) : java.util.Optional.<String>empty();
+            if (generated.isPresent()) {
+                answer = generated.get();
+            } else if (housing != null) {
                 answer = housing.acknowledgement();
             } else if (recommend) {
                 answer = topic == null ? CandidateRequest.REPLY : topic.reply;

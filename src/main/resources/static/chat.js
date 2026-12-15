@@ -767,6 +767,7 @@ function append(entry) {
         sender.textContent = "지원핏";
         const group = document.createElement("div");
         group.append(sender, bubble, time);
+        appendGuideLinks(group, entry.content);
         if (entry.noticeVersionId) {
             const detail = noticeDetails(entry.noticeVersionId, id);
             detail.querySelector("summary").textContent = "답변 근거와 신청 준비 보기";

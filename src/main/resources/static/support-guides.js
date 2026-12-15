@@ -1,61 +1,27 @@
-const supportGuides = [
-    {
-        title:"국민취업지원제도", agency:"고용24", topics:["EMPLOYMENT","LIVING"], min:15, max:69,
-        benefit:"구직 상담과 취업 지원을 받고, 유형에 따라 수당도 확인할 수 있어요.",
-        question:"현재 일자리를 구하고 있나요?",
-        yes:"고용24에서 구직 등록 후 취업지원 신청으로 들어가세요. 유형별 가구 소득·재산·취업 경험을 확인하세요.",
-        no:"취업 의사와 구직 활동이 필요한 제도예요. 훈련부터 알아보려면 국민내일배움카드를 확인하세요.",
-        url:"https://www.work24.go.kr/ua/z/z/1300/selectEmssRqutIntro.do?intro=1"
-    },
-    {
-        title:"국민내일배움카드", agency:"고용24", topics:["EDUCATION","EMPLOYMENT"],
-        benefit:"직업훈련 과정의 수강료를 지원받을 수 있어요.",
-        question:"배우고 싶은 직업훈련 과정이 있나요?",
-        yes:"카드 발급 제외 대상에 해당하는지 먼저 확인하고, 원하는 과정의 자비부담액과 개강일을 비교하세요.",
-        no:"고용24에서 관심 직종의 훈련 과정을 먼저 탐색해 보세요. 재학·재직 상태에 따른 발급 제한이 있어요.",
-        url:"https://www.work24.go.kr/hr/h/a/1100/selectIssuGudn.do"
-    },
-    {
-        title:"The 경기패스", agency:"경기도청", topics:["LIVING"], min:19, gyeonggi:true,
-        benefit:"경기도에 주민등록을 둔 19세 이상 도민의 대중교통비 환급 제도예요.",
-        question:"한 달에 대중교통을 15회 이상 이용하나요?",
-        yes:"K-패스 전용 카드를 발급받고 K-패스에 가입해 카드와 주소지를 등록하세요.",
-        no:"월 15회 이용 기준에 미치지 않을 수 있어요. 가입 첫 달 등 예외 적용 여부를 확인하세요.",
-        url:"https://www.gg.go.kr/contents/contents.do?ciIdx=987115&menuId=266077"
-    },
-    {
-        title:"경기도 어린이·청소년 교통비 지원", agency:"경기도청", topics:["LIVING"], min:6, max:18, gyeonggi:true,
-        benefit:"경기도에 주민등록을 둔 6~18세 어린이·청소년의 교통비를 지원해요.",
-        question:"본인 명의로 등록할 교통카드가 있나요?",
-        yes:"공식 안내에서 거주지 인증과 교통카드 등록 방법, 지급 수단을 확인하세요.",
-        no:"대리 신청도 가능해요. 보호자와 함께 등록할 수 있는 교통카드 종류를 먼저 확인하세요.",
-        url:"https://www.gg.go.kr/contents/contents.do?ciIdx=987119&menuId=266082"
-    },
-    {
-        title:"청년도전지원사업", agency:"고용24", topics:["EMPLOYMENT"], min:18, max:34,
-        benefit:"구직을 다시 시작하는 청년을 위한 상담과 맞춤 프로그램이에요. 구직단념청년 유형 기준으로 안내해요.",
-        question:"최근 6개월 동안 취업이나 교육·직업훈련에 참여한 적이 있나요?",
-        yes:"구직단념청년 유형의 참여 이력 조건과 다를 수 있어요. 운영기관에서 다른 참여 유형도 확인하세요.",
-        no:"구직단념청년 문답표 기준과 거주지 인근 운영기관의 모집 일정을 확인하세요.",
-        url:"https://www.work24.go.kr/wk/g/b/1100/busiIntro.do"
-    },
-    {
-        title:"청년전용 버팀목전세자금", agency:"주택도시기금", topics:["HOUSING"], min:19, max:34,
-        benefit:"전세 보증금을 위한 대출 상품이에요. 원금과 이자를 갚아야 해요.",
-        question:"세대원 전원이 무주택이고 본인이 세대주 또는 예비 세대주인가요?",
-        yes:"계약 전 소득·자산, 임차 주택과 보증 요건을 확인하고 기금 수탁은행에 상담하세요.",
-        no:"기본 무주택·세대주 요건과 다를 수 있어요. 예외 여부는 기금 수탁은행에서 확인하세요.",
-        url:"https://nhuf.molit.go.kr/FP/FP05/FP0502/FP05020301.jsp"
-    },
-    {
-        title:"창업에듀", agency:"K-Startup", topics:["STARTUP","EDUCATION"],
-        benefit:"예비 창업자와 창업자를 위한 무료 온라인 강의예요.",
-        question:"이미 사업을 시작했나요?",
-        yes:"사업 운영과 성장 단계에 맞춰 필요한 실무 강의를 선택하세요.",
-        no:"창업 준비 단계의 아이디어 검증과 사업계획서 강의부터 살펴보세요.",
-        url:"https://www.k-startup.go.kr/edu/home/main/index"
-    }
-];
+let supportGuides = typeof module !== "undefined" ? require("./support-catalog.json") : [];
+const catalogReady = typeof document === "undefined" ? Promise.resolve() :
+    fetch("/support-catalog.json").then(response => {
+        if (!response.ok) throw new Error();
+        return response.json();
+    }).then(guides => { supportGuides = guides; }).catch(() => { supportGuides = []; });
+
+function appendGuideLinks(group, text) {
+    catalogReady.then(() => {
+        const links = document.createElement("div");
+        links.className = "guide-links";
+        for (const guide of supportGuides) {
+            if (!text.replaceAll(" ", "").includes(guide.title.replaceAll(" ", ""))) continue;
+            const link = document.createElement("a");
+            link.href = guide.url;
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            link.textContent = guide.title + " 공식 안내 ↗";
+            links.append(link);
+        }
+        if (links.childElementCount) group.append(links);
+    });
+}
+
 
 function matchGuides(profile, year) {
     const birth = profile.age?.state === "CONFIRMED" ? profile.age.birthYear : null;
@@ -74,6 +40,15 @@ function matchGuides(profile, year) {
 }
 
 function renderSupportGuides(container, profile, topic = null) {
+    if (!supportGuides.length) {
+        const slot = document.createElement("div");
+        container.append(slot);
+        catalogReady.then(() => {
+            if (supportGuides.length) renderSupportGuides(slot, profile, topic);
+            else slot.textContent = "지원제도 목록을 불러오지 못했어요.";
+        });
+        return;
+    }
     const year = Number(new Intl.DateTimeFormat("en", {year:"numeric", timeZone:"Asia/Seoul"}).format(new Date()));
     const matches = matchGuides(profile, year).filter(m => !topic || m.guide.topics.includes(topic));
     const group = document.createElement("section");
