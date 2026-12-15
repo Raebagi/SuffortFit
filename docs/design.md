@@ -47,7 +47,7 @@ flowchart LR
 | 정부·경기도 안내 | support-catalog.json | 관심 분야별 안내와 AI의 후보 자료 |
 | 정부24 | gov24.json 기본 자료와 인증키를 이용한 수동 갱신 | 키워드 검색 및 원문 이동 |
 
-세부 수집 명령은 [README](../README.md), 저장 관계는 [ERD](erd.md)에서 확인한다.
+세부 수집 명령은 [개발 및 데이터 수집 안내](development.md), 저장 관계는 [ERD](erd.md)에서 확인한다.
 
 ## 동시 요청과 장애
 

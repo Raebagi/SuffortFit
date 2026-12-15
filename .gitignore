@@ -36,10 +36,38 @@ out/
 ### VS Code ###
 .vscode/
 
-# Local credentials
+# Local credentials and machine-specific settings
 .env
 .env.*
 !.env.example
 *.yml
-# Local official notice snapshots
-.supportfit/ansan/
+!/.github/workflows/*.yml
+application-local*.yaml
+application-local*.properties
+*.p12
+*.jks
+*.key
+*.pem
+/.cloudflared/
+
+# SupportFit local caches, database and temporary imports
+/.supportfit/
+/src/main/resources/static/gov24.json.tmp
+*.mv.db
+*.trace.db
+*.lock.db
+
+# Local browser captures and test output
+/Results[0-9]*.png
+/test-results/
+/playwright-report/
+/coverage/
+node_modules/
+
+# Logs, JVM diagnostics and OS metadata
+*.log
+*.hprof
+hs_err_pid*.log
+.DS_Store
+Thumbs.db
+Desktop.ini

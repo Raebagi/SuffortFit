@@ -26,7 +26,7 @@ cloudflared --version
 
 첫 빌드는 로컬·암호 시연용 JAR를 만들고 두 번째 빌드는 로그인 없는 공유용 `build/libs/SupportFit-Public.jar`를 만든다. 두 공유 실행 파일은 기존 JAR를 사용하므로 변경할 때 다시 빌드한다.
 
-AI 대화를 시연할 때는 Ollama를 실행하고 `ollama pull qwen3:8b`로 모델을 준비한다. 전체 안산 게시판 검색을 시연하려면 [게시판 자료 수집 절차](../README.md)를 따른다. Git에 포함되지 않은 캐시가 없으면 검색 범위가 제한된다.
+AI 대화를 시연할 때는 Ollama를 실행하고 `ollama pull qwen3:8b`로 모델을 준비한다. 전체 안산 게시판 검색을 시연하려면 [게시판 자료 수집 절차](development.md)를 따른다. Git에 포함되지 않은 캐시가 없으면 검색 범위가 제한된다.
 
 ## 발표 전후 점검
 
