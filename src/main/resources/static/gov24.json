@@ -1,0 +1,22 @@
+[
+  {
+    "title": "주거급여 제공 및 변경 신청",
+    "description": "주거비 지원이 필요한 가구가 주거급여를 신청하거나 기존 급여의 변경을 요청할 수 있습니다.",
+    "url": "https://www.gov.kr/mw/AA020InfoCappView.do?CappBizCD=16130000040&HighCtgCD=A05003"
+  },
+  {
+    "title": "행복출산 통합신청",
+    "description": "출생신고와 함께 부모급여 등 출산 관련 지원 서비스를 한 번에 신청할 수 있습니다.",
+    "url": "https://www.gov.kr/mw/AA020InfoCappView.do?CappBizCD=17410000001&tp_seq=01"
+  },
+  {
+    "title": "국민내일배움카드 발급 신청",
+    "description": "직업훈련에 참여할 때 훈련비를 지원받기 위한 카드 발급 절차를 확인하세요.",
+    "url": "https://www.gov.kr/mw/AA020InfoCappView.do?CappBizCD=14920000078&HighCtgCD=A05004&tp_seq="
+  },
+  {
+    "title": "국민내일배움카드 계좌한도 추가지원",
+    "description": "첫 훈련과정을 수강한 뒤 잔액이 부족하거나 소진된 경우 추가지원 신청 요건을 확인하세요.",
+    "url": "https://www.gov.kr/mw/AA020InfoCappView.do?CappBizCD=14920000080"
+  }
+]

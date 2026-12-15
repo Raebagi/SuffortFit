@@ -19,13 +19,27 @@ repositories {
 }
 
 dependencies {
+    implementation 'org.apache.pdfbox:pdfbox:3.0.8'
+    implementation 'org.jsoup:jsoup:1.22.1'
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
-    implementation 'org.springframework.boot:spring-boot-starter-jdbc'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
     runtimeOnly 'com.h2database:h2'
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
 tasks.named('test') {
+    systemProperty 'supportfit.ai.conversation-model', ''
+    systemProperty 'supportfit.ansan.directory', layout.buildDirectory.dir('test-ansan').get().asFile.absolutePath
     useJUnitPlatform()
+}
+
+['Hwpx', 'Pdf'].each { format ->
+    tasks.register("collectAnsan" + format, JavaExec) {
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'com.daelim.supportfit.program.AnsanAttachmentCollector'
+        args format.toLowerCase()
+        maxHeapSize = '256m'
+    }
 }

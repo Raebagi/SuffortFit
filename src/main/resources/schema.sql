@@ -54,6 +54,9 @@ CREATE TABLE program_version (
     verification_status text NOT NULL CHECK (verification_status IN ('DRAFT','REVIEWED')),
     requirements_complete boolean NOT NULL DEFAULT false,
     last_verified_at timestamp with time zone,
+    period_checked_at timestamp with time zone,
+    period_check_result varchar(20) CHECK (period_check_result IN ('MATCHED','CHANGED','UNREADABLE','UNAVAILABLE')),
+    period_attempted_at timestamp with time zone,
     created_at timestamp with time zone NOT NULL DEFAULT now(),
     UNIQUE (program_id, version_number),
     UNIQUE (program_id, id)
@@ -134,3 +137,168 @@ CREATE TABLE program_region (
     PRIMARY KEY (program_version_id, region_code)
 );
 CREATE INDEX program_region_region_idx ON program_region (region_code, program_version_id);
+CREATE TABLE consultation_session (
+    id uuid PRIMARY KEY,
+    token_hash varchar(255) NOT NULL UNIQUE,
+    profile_version integer NOT NULL CHECK (profile_version >= 1),
+    privacy_version varchar(255) NOT NULL,
+    consented_at timestamp with time zone NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    CHECK (expires_at > created_at)
+);
+CREATE INDEX consultation_session_expiry_idx ON consultation_session (expires_at);
+
+CREATE TABLE sample_checklist (
+    session_id uuid NOT NULL REFERENCES consultation_session(id) ON DELETE CASCADE,
+    program_key varchar(32) NOT NULL,
+    PRIMARY KEY (session_id, program_key),
+    version integer NOT NULL CHECK (version >= 1)
+);
+CREATE TABLE sample_checklist_done (
+    session_id uuid NOT NULL,
+    program_key varchar(32) NOT NULL,
+    item_key varchar(32) NOT NULL,
+    PRIMARY KEY (session_id, program_key, item_key),
+    FOREIGN KEY (session_id, program_key) REFERENCES sample_checklist(session_id, program_key) ON DELETE CASCADE
+);
+
+CREATE TABLE message (
+    id uuid PRIMARY KEY,
+    session_id uuid NOT NULL REFERENCES consultation_session (id) ON DELETE CASCADE,
+    role varchar(16) NOT NULL CHECK (role IN ('USER', 'ASSISTANT')),
+    notice_version_id uuid REFERENCES program_version(id),
+    guided_state text,
+    model_unavailable boolean NOT NULL DEFAULT FALSE,
+    content varchar(2000) NOT NULL CHECK (char_length(content) >= 1),
+    processing_status varchar(16) NOT NULL CHECK (processing_status IN ('PENDING', 'SUCCEEDED', 'FAILED')),
+    created_at timestamp with time zone NOT NULL
+);
+CREATE INDEX message_session_order_idx ON message (session_id, created_at, id);
+
+CREATE TABLE chat_turn_request (
+    session_id uuid NOT NULL REFERENCES consultation_session(id) ON DELETE CASCADE,
+    request_key uuid NOT NULL,
+    responding_to uuid,
+    user_id uuid NOT NULL REFERENCES message(id) ON DELETE CASCADE,
+    reply_id uuid REFERENCES message(id) ON DELETE CASCADE,
+    PRIMARY KEY (session_id, request_key)
+);
+
+CREATE TABLE application (
+    id uuid PRIMARY KEY,
+    session_id uuid NOT NULL REFERENCES consultation_session(id) ON DELETE CASCADE,
+    program_version_id uuid NOT NULL REFERENCES program_version(id) ON DELETE CASCADE,
+    status varchar(32) NOT NULL CHECK (status IN ('PREPARING', 'SUBMITTED_BY_USER', 'CANCELLED')),
+    revision integer NOT NULL,
+    explicitly_started boolean NOT NULL DEFAULT false,
+    UNIQUE (session_id, program_version_id)
+);
+
+CREATE TABLE profile_fact (
+    id uuid PRIMARY KEY,
+    session_id uuid NOT NULL REFERENCES consultation_session(id) ON DELETE CASCADE,
+    field_key varchar(64) NOT NULL,
+    value_json json,
+    state varchar(16) NOT NULL CHECK (state IN ('PROPOSED','CONFIRMED','SKIPPED','UNKNOWN')),
+    source_message_id uuid REFERENCES message(id) ON DELETE SET NULL,
+    confirmed_at timestamp with time zone,
+    created_at timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (session_id, field_key)
+);
+
+
+CREATE TABLE rent_notice_answers (
+    session_id uuid PRIMARY KEY REFERENCES consultation_session(id) ON DELETE CASCADE,
+    revision integer NOT NULL,
+    birth_year integer,
+    skip_year boolean NOT NULL,
+    separate_household varchar(7),
+    owns_home varchar(7)
+);
+
+CREATE TABLE official_review_snapshot (
+    session_id uuid NOT NULL REFERENCES consultation_session(id) ON DELETE CASCADE,
+    revision integer NOT NULL,
+    profile_version integer NOT NULL,
+    notice_version uuid NOT NULL REFERENCES program_version(id),
+    result_status varchar(64) NOT NULL,
+    reasons varchar(2000) NOT NULL,
+    evaluated_at timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY(session_id, notice_version, revision)
+);
+
+CREATE TABLE interview_answer (
+    session_id uuid NOT NULL REFERENCES consultation_session(id) ON DELETE CASCADE,
+    field_key varchar(24) NOT NULL,
+    answer varchar(8) NOT NULL,
+    revision integer NOT NULL,
+    PRIMARY KEY(session_id, field_key)
+);
+
+CREATE TABLE notice_discovery_candidate (
+    source_id uuid NOT NULL REFERENCES data_source(id),
+    external_id varchar(64) NOT NULL,
+    title text NOT NULL,
+    official_url text NOT NULL,
+    review_state varchar(16) NOT NULL DEFAULT 'PENDING' CHECK (review_state IN ('PENDING','SELECTED','EXCLUDED','PUBLISHED')),
+    revision integer NOT NULL DEFAULT 1,
+    first_seen_at timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_seen_at timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY(source_id, external_id)
+);
+
+CREATE TABLE document_preparation (
+    session_id uuid NOT NULL REFERENCES consultation_session(id) ON DELETE CASCADE,
+    document_id uuid NOT NULL REFERENCES program_document(id) ON DELETE CASCADE,
+    prepared boolean NOT NULL,
+    revision integer NOT NULL CHECK (revision > 0),
+    PRIMARY KEY(session_id, document_id)
+);
+
+CREATE TABLE step_preparation (
+    session_id uuid NOT NULL REFERENCES consultation_session(id) ON DELETE CASCADE,
+    step_id uuid NOT NULL REFERENCES program_step(id) ON DELETE CASCADE,
+    prepared boolean NOT NULL,
+    revision integer NOT NULL CHECK (revision > 0),
+    PRIMARY KEY(session_id, step_id)
+);
+
+CREATE TABLE chat_send_window (
+    session_id uuid PRIMARY KEY REFERENCES consultation_session(id) ON DELETE CASCADE,
+    started_at timestamp with time zone NOT NULL,
+    sends integer NOT NULL CHECK (sends > 0)
+);
+
+CREATE TABLE ansan_notice_index (
+    board varchar(8) NOT NULL,
+    notice_number varchar(12) NOT NULL,
+    published_on date NOT NULL,
+    title text NOT NULL,
+    search_title text NOT NULL,
+    collected_at timestamp with time zone NOT NULL,
+    PRIMARY KEY (board, notice_number)
+);
+CREATE INDEX ansan_notice_date ON ansan_notice_index(published_on DESC, notice_number DESC);
+
+CREATE TABLE ansan_body (
+    source_board varchar(8) NOT NULL,
+    source_number varchar(12) NOT NULL,
+    source_title text NOT NULL,
+    checked_at timestamp with time zone NOT NULL,
+    candidate boolean NOT NULL,
+    evidence text NOT NULL,
+    conditions_json text NOT NULL,
+    document_items text NOT NULL DEFAULT '[]',
+    PRIMARY KEY (source_board, source_number)
+);
+
+CREATE TABLE candidate_document_check (
+    session_id uuid NOT NULL REFERENCES consultation_session(id) ON DELETE CASCADE,
+    board varchar(8) NOT NULL,
+    notice_number varchar(12) NOT NULL,
+    revision timestamp with time zone NOT NULL,
+    position_no integer NOT NULL CHECK (position_no >= 0),
+    PRIMARY KEY (session_id, board, notice_number, revision, position_no)
+);

@@ -1,0 +1,21 @@
+spring:
+  sql:
+    init:
+      encoding: UTF-8
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+      fail-on-trailing-tokens: true
+    mapper:
+      allow-coercion-of-scalars: false
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+
+supportfit:
+  privacy-version: local-v1
+  review-key: ${SUPPORTFIT_REVIEW_KEY:}
+  ai:
+    conversation-model: ${SUPPORTFIT_CONVERSATION_MODEL:qwen3:8b}
+    local-model: ${SUPPORTFIT_LOCAL_MODEL:}

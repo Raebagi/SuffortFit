@@ -1,6 +1,6 @@
 # API 명세서
 
-v0.1 · 2026-11-25 · 구현 예정 계약. 현재 실행 가능한 API는 없다.
+v0.1 · 상담 세션 생성·조회·삭제를 구현했다. 나머지 엔드포인트는 구현 예정 계약이다.
 
 ## 1. 공통 규약
 
@@ -268,3 +268,39 @@ q(1~100자)·parentCode는 선택. 응답 `{items:[{code,name,parentCode}],nextC
 ## 9. 운영 경계
 
 수집·검수는 내부 작업으로만 실행하며 MVP 공개 관리자 API는 제공하지 않는다. 세션 생성 기본 제한은 IP당 분당 10회, AI 요청은 세션당 분당 10회로 제안한다. 운영 부하 측정 후 조정한다. OpenAPI 파일과 Swagger UI는 DTO·컨트롤러 구현 단계에서 이 계약을 바탕으로 추가한다.
+
+## 로컬 H2 구현에서 사용하는 상담 API
+
+아래 경로는 기존 웹 화면에서 호출한다. 세션 생성 시 발급된 해당 상담의 쿠키가 필요하다.
+
+| 메서드와 경로 | 동작 |
+|---|---|
+| PATCH /chat/{id}/region | expectedProfileVersion과 region(ANSAN, OTHER, SKIP)으로 탐색 지역을 확인한다. 이전 버전으로 변경하면 409를 반환한다. |
+| GET /chat/{id}/official-matches | 관심 분야와 확인한 지역으로 검토된 후보를 조회한다. state는 RESULTS, NO_MATCH, NO_DATA 중 하나이며 각 후보에 원문·접수 상태·판단 근거가 있다. |
+| GET /chat/{id}/official-rent-review/snapshots | 완료된 월세 판단을 최신순으로 반환한다. 당시의 상태·근거·공고 버전·평가 시각과 현재 다시 확인해야 하는지(stale)를 포함한다. |
+
+면접복장 후보의 interview에는 현재 답변 revision과 확인할 질문 목록이 있다. PUT /chat/{id}/interview-review/{field}에 answer(YES, NO, UNKNOWN)와 revision을 보내면 추가된 대화 항목을 반환한다. 질문은 주민등록, 연령, 면접 예정, 연간 이용 횟수 순서이며 같은 날 확인된 만 나이는 재사용한다. 이전 revision이나 현재 답할 수 없는 질문은 409로 처리한다.
+
+## 로컬 채팅 화면의 준비 중인 공고 조회
+
+`GET /chat/{session}/prepared-notices`는 `supportfit_chat` 쿠키로 세션 소유자를 확인한다. 준비한 서류가 한 건 이상인 공고 버전을 배열로 반환한다. 준비한 서류가 없으면 빈 배열이며 응답에는 `Cache-Control: no-store`를 설정한다.
+
+각 항목에는 `versionId`, `title`, `officialUrl`, 준비한 서류 수 `prepared`, 전체 서류 수 `total`, 현재 공고 버전 여부 `current`가 있다. 이전 버전에서 표시한 서류는 해당 버전의 집계에 남는다.
+
+공개 공고 목록과 상세 조회는 요청 한도를 공유한다. 한도에 도달하면 HTTP 429와 오류 코드 `RATE_LIMITED`를 반환한다. `Retry-After` 헤더 값은 다시 요청할 수 있을 때까지의 초 단위 대기 시간이다.
+
+### 로컬 상담의 제출 기록
+
+`GET /chat/{session}/versions/{version}/submission`은 상담 소유자의 제출 기록을 반환한다. 초기값은 `{"status":"PREPARING","revision":0}`이다. 같은 경로의 PUT에 `status`와 현재 `revision`을 보내면 사용자가 제출했다고 기록하거나 준비 상태로 되돌릴 수 있다. 제출 상태는 `SUBMITTED_BY_USER`이며 기관의 접수·심사 결과는 별도로 확인한다. 오래된 revision은 409를 반환한다. 제출을 기록한 공고는 체크한 서류가 없어도 준비 목록에 나타나며 목록의 `submittedByUser`가 true가 된다.
+
+로컬 검수 게시 요청의 선택 필드 `steps`에는 원문에서 확인한 신청 단계를 순서대로 입력한다(최대 30개, 각 200자). `GET /api/v1/official-notices/versions/{versionId}`는 `steps` 배열에 단계 ID, 1부터 시작하는 ordinal, title, evidenceChunkId를 반환한다. 검수된 단계가 없는 기존 공고는 빈 배열을 반환한다.
+
+상담 중 `GET /chat/{session}/versions/{version}/steps`는 검수한 신청 단계를 원문 순서로 반환한다. 각 항목에는 id, name, prepared, revision이 있다. 같은 경로의 `/{step}`에 PUT으로 prepared와 현재 revision을 보내면 해당 상담의 체크를 변경한다. 다른 공고 버전의 단계는 404, 이전 revision은 409를 반환한다. 준비 목록은 단계만 체크한 공고도 포함하며 completedSteps와 totalSteps를 제공한다.
+
+`GET /chat/{session}/official-review-history`는 해당 상담에서 마친 월세·면접복장 공고 판단을 최근 순서로 반환한다. 각 항목의 status와 reasons는 판단 당시 값이며, 답변·프로필·공고가 변경되면 stale이 true가 된다. 월세 전용 조회 경로도 유지한다.
+
+검수 게시 요청의 선택 필드 `ageRange`는 원문에서 확인한 만 나이 최솟값·최댓값(모두 포함)과 기준일을 `{"min":19,"max":34,"asOf":"2026-07-01"}` 형식으로 받는다. 동일 기준일의 확인된 만 나이가 있어야 비교한다. 주거 조건도 있으면 두 조건을 모두 평가하며, 전체 지원 요건이 미확인인 공고는 두 조건을 충족해도 추가 확인이 필요하다.
+
+검수 게시한 후보는 PUBLISHED 상태로 남는다. 수집 목록에서 제목 변경을 감지하면 미검토로 돌아간다. 본문 변경은 운영자가 게시 완료 목록에서 상세 검토 대상으로 다시 선택해 검수한다. 새 검수 결과가 달라지면 동일 제도의 다음 버전을 게시하며 기존 상담은 이전 공고 버전을 조회할 수 있다. 동일한 게시 내용을 다시 검수하면 기존 버전의 확인 시각만 갱신한다.
+
+로컬 제출 기록은 PREPARING에서 CANCELLED로 전환해 준비를 취소할 수 있고, CANCELLED에서 PREPARING으로 돌아와 재개할 수 있다. SUBMITTED_BY_USER와 CANCELLED 사이는 PREPARING을 거친다. 준비 목록의 status는 현재 상태를 표시한다. 서류·단계 체크 변경도 같은 신청의 revision을 증가시키며 같은 값을 다시 저장할 때는 증가시키지 않는다.
