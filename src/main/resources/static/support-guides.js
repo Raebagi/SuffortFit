@@ -73,26 +73,30 @@ function matchGuides(profile, year) {
     }).sort((a,b) => Number(b.preferred) - Number(a.preferred));
 }
 
-function renderSupportGuides(container, profile) {
+function renderSupportGuides(container, profile, topic = null) {
     const year = Number(new Intl.DateTimeFormat("en", {year:"numeric", timeZone:"Asia/Seoul"}).format(new Date()));
-    const matches = matchGuides(profile, year);
+    const matches = matchGuides(profile, year).filter(m => !topic || m.guide.topics.includes(topic));
     const group = document.createElement("section");
     group.className = "support-guides";
     const heading = document.createElement("strong");
-    heading.textContent = matches.some(m => m.guide.gyeonggi) ? "정부·경기도 지원제도" : "정부 지원제도";
+    heading.textContent = topic ? ({EMPLOYMENT:"취업·구직", HOUSING:"주거", EDUCATION:"교육", STARTUP:"창업"})[topic] + " 지원제도"
+        : matches.some(m => m.guide.gyeonggi) ? "정부·경기도 지원제도" : "정부 지원제도";
     const note = document.createElement("p");
-    note.textContent = "2026.12.15 기준 · 접수 여부는 기관에서 확인하세요.";
+    note.textContent = matches.length ? "2026.12.15 기준 · 접수 여부는 기관에서 확인하세요." : "현재 확인된 정보에 맞는 정부 제도가 없어요.";
     group.append(heading, note);
-    const more = document.createElement("details");
-    const summary = document.createElement("summary");
-    summary.textContent = "다른 제도 " + (matches.length - 3) + "개 보기";
-    more.append(summary);
+    const more = document.createDocumentFragment();
     matches.forEach(({guide, reason}, index) => {
         const card = document.createElement("details");
         const title = document.createElement("summary");
         title.textContent = guide.title;
+        if (topic) {
+            const benefit = document.createElement("span");
+            benefit.textContent = guide.benefit;
+            title.append(benefit);
+        }
         const description = document.createElement("p");
-        description.textContent = [reason, guide.benefit].filter(Boolean).join(" · ");
+        description.textContent = [reason, !topic && guide.benefit].filter(Boolean).join(" · ");
+        description.hidden = !description.textContent;
         const label = document.createElement("label");
         label.textContent = guide.question;
         const select = document.createElement("select");
@@ -115,7 +119,18 @@ function renderSupportGuides(container, profile) {
         card.append(title, description, label, action, link);
         (index < 3 ? group : more).append(card);
     });
-    if (matches.length > 3) group.append(more);
+    if (more.childElementCount) {
+        const expand = document.createElement("button");
+        expand.type = "button";
+        expand.className = "quiet";
+        expand.textContent = "다른 제도 " + more.childElementCount + "개 보기";
+        expand.onclick = () => {
+            const first = more.querySelector("summary");
+            expand.replaceWith(more);
+            first.focus({preventScroll:true});
+        };
+        group.append(expand);
+    }
     container.append(group);
 }
 

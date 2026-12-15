@@ -88,7 +88,8 @@ class ChatTurnService {
         UUID noticeVersionId = null;
         try {
             var profile = ageProfile.summary(id, token);
-            boolean recommend = housing == null && CandidateRequest.matches(user.getContent())
+            var topic = housing == null && respondingTo == null ? CandidateRequest.topic(user.getContent()) : null;
+            boolean recommend = topic != null || housing == null && CandidateRequest.matches(user.getContent())
                     && ("CONFIRMED".equals(profile.age().state())
                     || (profile.region() != null && "CONFIRMED".equals(profile.region().state())));
             guided = housing == null && !recommend ? followUp.answer(user.getContent(), history, profile) : null;
@@ -98,7 +99,7 @@ class ChatTurnService {
             if (housing != null) {
                 answer = housing.acknowledgement();
             } else if (recommend) {
-                answer = CandidateRequest.REPLY;
+                answer = topic == null ? CandidateRequest.REPLY : topic.reply;
             } else if (guided != null) {
                 answer = guided.text();
             } else if (newRegion || newYear) {

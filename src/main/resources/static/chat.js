@@ -463,13 +463,11 @@ function renderAge(view) {
         ? "말씀하신 출생연도가 맞나요?" : "몇 년생이세요?";
 }
 byId("change-region").onclick = () => {
-    byId("tools-toggle").setAttribute("aria-expanded", "true");
     byId("profile-summary").open = true;
     byId("region-choice").focus();
 };
 byId("change-year").onclick = () => byId("edit-age").click();
 byId("edit-age").onclick = () => {
-    byId("tools-toggle").setAttribute("aria-expanded", "false");
     byId("official-panel").open = false;
     byId("age-review").hidden = false;
     byId("age-years").focus();
@@ -628,10 +626,9 @@ async function refreshProfile({showResults = false} = {}) {
             byId("match-facts").after(suggestion);
         }
     }
-    const openingResults = ready && (showResults || (displayedProfileMatches !== sessionId && !byId("guided-choices")));
+    const openingResults = ready && !byId("chat-candidates") && (showResults || (displayedProfileMatches !== sessionId && !byId("guided-choices")));
     const alreadyOpen = byId("official-panel").open;
     if (openingResults) {
-        byId("tools-toggle").setAttribute("aria-expanded", "false");
         displayedProfileMatches = sessionId;
         byId("show-matches").click();
     }
@@ -669,10 +666,6 @@ byId("show-matches").onclick = () => {
     const heading = byId("official-heading");
     heading.focus({preventScroll:true});
     heading.scrollIntoView({block:"nearest"});
-};
-byId("tools-toggle").onclick = event => {
-    const button = event.currentTarget;
-    button.setAttribute("aria-expanded", String(button.getAttribute("aria-expanded") !== "true"));
 };
 
 function showChat(active) {
@@ -805,6 +798,7 @@ function append(entry) {
                 && Object.values(entry.feedback.answers).includes("불일치"))) {
             const suggestions = document.createElement("div");
             suggestions.id = "chat-candidates";
+            if (entry.candidateTopic) suggestions.dataset.topic = entry.candidateTopic;
             suggestions.setAttribute("aria-live", "polite");
             group.append(suggestions);
         }

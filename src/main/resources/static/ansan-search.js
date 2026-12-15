@@ -58,7 +58,7 @@
         return response.json();
     }
 
-    async function rankedResults(params, current) {
+    async function rankedResults(params, current, profile = comparisonProfile) {
         const first = await fetchPage(params, 1);
         if (!current()) return;
         const rows = [...first.results];
@@ -71,7 +71,7 @@
         if (new Set(rows.map(item => item.url)).size !== first.total) throw new Error();
         const year = Number(new Intl.DateTimeFormat("en", {year:"numeric", timeZone:"Asia/Seoul"}).format(new Date()));
         const today = new Intl.DateTimeFormat("sv-SE", {timeZone:"Asia/Seoul"}).format(new Date());
-        return {...first, results:orderCandidates(rows, comparisonProfile, year, today, candidateAnswers)};
+        return {...first, results:orderCandidates(rows, profile, year, today, candidateAnswers)};
     }
 
     function startConsultation(notice) {
@@ -83,14 +83,20 @@
     document.addEventListener("chat-candidates", async () => {
         const panel = document.getElementById("chat-candidates");
         if (!panel || !comparisonProfile) return;
-        panel.textContent = "조건을 비교하고 있어요.";
+        const topic = panel.dataset.topic;
+        const profile = topic ? {...comparisonProfile, interests:[topic]} : comparisonProfile;
+        panel.replaceChildren();
+        if (topic) renderSupportGuides(panel, profile, topic);
+        const local = document.createElement("div");
+        panel.append(local);
+        local.textContent = "안산시 공고를 비교하고 있어요.";
         try {
-            const data = await rankedResults(new URLSearchParams({candidatesOnly:"true"}), () => panel.isConnected);
+            const data = await rankedResults(new URLSearchParams({candidatesOnly:"true"}), () => panel.isConnected, profile);
             if (!data || !panel.isConnected) return;
-            const picks = data.results.filter(n => n.fit.priority > 0 && n.conditions.some(c => c.field !== "AGE")).slice(0, 3);
-            panel.textContent = picks.length ? "안산시 공고 · 접수 여부와 세부 조건은 원문에서 확인해주세요." : "현재 안산시 후보가 없어 다른 지원제도를 찾아봤어요.";
-            if (picks.length && comparisonProfile.interests?.length && !picks.some(n => n.fit.preferred)) {
-                panel.textContent = "안산시 공고는 다른 분야도 함께 보여드려요.";
+            const picks = data.results.filter(n => (!topic || n.fit.preferred) && n.fit.priority > 0 && n.conditions.some(c => c.field !== "AGE")).slice(0, 3);
+            local.textContent = picks.length ? "안산시 공고 · 접수 여부와 세부 조건은 원문에서 확인해주세요." : topic ? "" : "현재 안산시 후보가 없어 다른 지원제도를 찾아봤어요.";
+            if (!topic && picks.length && profile.interests?.length && !picks.some(n => n.fit.preferred)) {
+                local.textContent = "안산시 공고는 다른 분야도 함께 보여드려요.";
             }
             for (const notice of picks) {
                 const button = document.createElement("button");
@@ -98,14 +104,14 @@
                 button.className = "quiet";
                 button.textContent = notice.title;
                 button.onclick = () => startConsultation(notice);
-                panel.append(button);
-                renderComparison(panel, notice);
+                local.append(button);
+                renderComparison(local, notice);
             }
         } catch {
-            panel.textContent = "안산시 공고를 불러오지 못했어요. 아래에서 다시 조회해주세요.";
+            local.textContent = "안산시 공고를 불러오지 못했어요. 아래에서 다시 조회해주세요.";
         }
         if (!panel.isConnected) return;
-        renderSupportGuides(panel, comparisonProfile);
+        if (!topic) renderSupportGuides(panel, comparisonProfile);
         const all = document.createElement("button");
         all.type = "button";
         all.textContent = "안산시 공고 전체 비교";

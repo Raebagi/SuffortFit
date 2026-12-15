@@ -10,6 +10,7 @@
 .support-guides > p { margin: 3px 0 10px; font-size: .85rem; color: #485372; }
 .support-guides details { border-top: 1px solid #d9def8; }
 .support-guides summary { padding: 11px 0; color: #343298; }
+.support-guides summary span { display: block; color: #303852; font-weight: 400; margin-top: 4px; }
 .support-guides details[open] { padding-bottom: 10px; }
 .support-guides details p { margin: 2px 0 10px; }
 .support-guides label { display: block; font-weight: 600; }

@@ -104,7 +104,12 @@ public class ChatController {
     public record Entry(UUID id, ConsultationMessage.Role role, String content, Instant createdAt, List<String> choices, UUID noticeVersionId, CandidateFeedback feedback, String candidateUrl) {
         @com.fasterxml.jackson.annotation.JsonProperty("showCandidates")
         public boolean showCandidates() {
-            return role == ConsultationMessage.Role.ASSISTANT && CandidateRequest.REPLY.equals(content);
+            return role == ConsultationMessage.Role.ASSISTANT && (CandidateRequest.REPLY.equals(content) || candidateTopic() != null);
+        }
+
+        @com.fasterxml.jackson.annotation.JsonProperty("candidateTopic")
+        public String candidateTopic() {
+            return role == ConsultationMessage.Role.ASSISTANT ? CandidateRequest.replyTopic(content) : null;
         }
 
         static Entry from(ConsultationMessage message) {
