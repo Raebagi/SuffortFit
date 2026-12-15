@@ -11,7 +11,25 @@
 <header><div class="brand"><span class="logo" aria-hidden="true">✓</span>지원핏</div><span class="sub">학교 과제용 시연</span>
   <button type="button" class="top-link" data-jump="gov-benefits">정부24 혜택</button>
   <button class="quiet" id="open-ansan" type="button" aria-haspopup="dialog"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m13 13 6 6"/></svg>안산 공고 검색</button>
+  <nav id="sections" aria-label="주 메뉴">
+    <button data-view="home">홈</button><button data-view="all">전체 공고</button>
+    <button data-view="match">맞춤 추천</button><button data-view="chat">AI 상담</button>
+    <button data-view="saved">내 신청 준비</button>
+  </nav>
 </header>
+<section id="directory" aria-labelledby="dir-heading" hidden>
+  <h1 id="dir-heading" tabindex="-1">전체 공고</h1>
+  <p>상담 없이 공고와 지원제도를 찾아보세요. 신청 기간과 자격은 기관 원문에서 확인하세요.</p>
+  <form id="filters">
+    <input type="search" aria-label="공고 검색" placeholder="청년, 월세, 장학금 등" maxlength="80">
+    <select aria-label="지역"><option value="">전체 지역</option><option>안산시</option><option>경기도</option><option>전국·기타</option></select>
+    <select aria-label="분야"><option value="">전체 분야</option><option value="HOUSING">주거</option><option value="EMPLOYMENT">취업</option><option value="LIVING">생활</option><option value="EDUCATION">교육</option><option value="STARTUP">창업</option></select>
+    <select aria-label="모집 상태"><option value="">모집 상태 전체</option><option value="OPEN">모집 중</option><option value="UPCOMING">모집 예정</option><option value="UNKNOWN">원문 확인</option><option value="CLOSED">마감</option></select>
+    <button>검색</button><button type="reset" class="quiet">초기화</button>
+  </form>
+  <p role="status" id="dir-status"></p>
+  <div id="dir-list"></div>
+</section>
 <dialog id="ansan-search" aria-labelledby="ansan-heading">
   <div class="ansan-heading">
     <h2 id="ansan-heading">안산시청 공고 검색</h2>
@@ -190,6 +208,8 @@
     </div>
   </section>
   <footer>
+    <button id="resume-chat" hidden>상담 이어가기</button>
+    <p id="dir-guide" hidden></p>
     <form id="age-review" hidden><label for="age-years" id="age-label">몇 년생이세요?</label>
       <input id="age-years" type="number" inputmode="numeric" placeholder="예: 2001" required> 년생
       <button>맞춤 공고 확인</button><button type="button" id="skip-age" class="quiet">건너뛰기</button>

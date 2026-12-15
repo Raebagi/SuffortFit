@@ -102,12 +102,31 @@ public class AnsanNoticeIndex {
 
     @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public Page search(String query, Board board, int page, int size, boolean candidatesOnly) {
+        return search(query, board, page, size, candidatesOnly, null);
+    }
+
+    public enum Topic {
+        HOUSING("주거|임대|전세|월세|주택|아파트"),
+        EMPLOYMENT("채용|구직|취업|일자리|고용|근로|인턴|면접"),
+        LIVING("생활|복지|의료|돌봄|생계|교통|양육|보육|급여"),
+        STARTUP("창업|사업자|소상공인|기업"),
+        EDUCATION("교육|장학|학비|학자금|훈련|강좌|수강");
+        final String pattern;
+        Topic(String pattern) { this.pattern = pattern; }
+    }
+
+    @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public Page search(String query, Board board, int page, int size, boolean candidatesOnly, Topic topic) {
         var params = new ArrayList<Object>();
         var where = new StringBuilder("""
                  from ansan_notice_index left join ansan_body
                  on board=source_board and notice_number=source_number and title=source_title
                  where 1=1
                 """);
+        if (topic != null) {
+            where.append(" and regexp_like(search_title, ?)");
+            params.add(topic.pattern);
+        }
         if (candidatesOnly) {
             where.append(" and candidate=true");
             // Keep the latest listing for an identical title across city boards.
