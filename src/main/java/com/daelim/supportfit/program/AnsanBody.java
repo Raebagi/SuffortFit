@@ -5,7 +5,10 @@ import java.util.regex.Pattern;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 
-record AnsanBody(AnsanNoticeIndex.Board board, String number, Instant checkedAt, String html) {
+record AnsanBody(AnsanNoticeIndex.Board board, String number, Instant checkedAt, String html, String attachmentExcerpt) {
+    AnsanBody(AnsanNoticeIndex.Board board, String number, Instant checkedAt, String html) {
+        this(board, number, checkedAt, html, null);
+    }
     private static final Pattern EXCLUDED = Pattern.compile(
             "접수마감|지원중단|사업자모집|참여약국|수탁|수행기관|제공기관|위원.{0,4}모집|기업모집|토론회|지급일자변경|공동주택소방|아이돌봄사|용역|단체모집|법인모집|공시송달|행정예고|채용|선정결과|입찰|공모전|워크숍|설명회");
     private static final Pattern BENEFIT = Pattern.compile(
@@ -29,6 +32,9 @@ record AnsanBody(AnsanNoticeIndex.Board board, String number, Instant checkedAt,
         boolean candidate = !EXCLUDED.matcher(subject).find() && !subject.matches(".*(사업종료|신청종료|접수종료|선발결과|합격자|강사모집|입법예고).*")
                 && (BENEFIT.matcher(subject).find() || ADDITIONAL_BENEFIT.matcher(subject).find())
                 && APPLICATION.matcher(compact).find();
+        if (candidate && attachmentExcerpt != null && !compact.matches(".*(신청|접수|모집)기간.*")) {
+            body += "\n" + attachmentExcerpt;
+        }
         String evidence = body.replaceAll("[○●▶▣□▢❍]", "\n")
                 .replaceAll("(?m)(신청기간|신청방법|접수기간|접수방법|모집기간)\\s*\\R+\\s*[-:]?\\s*", "$1 : ").lines().map(String::strip)
                 .filter(line -> LABEL.matcher(line.replaceAll("\\s+", "")).find())

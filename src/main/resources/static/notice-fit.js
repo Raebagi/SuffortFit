@@ -58,7 +58,8 @@ function excerptPeriodPassed(evidence, today) {
     if (!evidence || !today) return false;
     const lines = evidence.split(/\r?\n/).filter(line => /(?:신청|접수|모집)\s*기간/.test(line));
     if (lines.length !== 1 || /연장|변경|수시|상시|매월|추가접수|…/.test(lines[0])) return false;
-    const line = lines[0].replace(/\s+\d{1,2}:\d{2}/g, "").replace(/\([월화수목금토일]\)|\s/g, "");
+    const line = lines[0].replace(/\s+\d{1,2}:\d{2}\s*[~∼～]\s*\d{1,2}:\d{2}\s*$/, "")
+        .replace(/\s+\d{1,2}:\d{2}/g, "").replace(/\([월화수목금토일]\)|\s/g, "");
     if ((line.match(/[~∼～]/g) || []).length !== 1) return false;
     const dates = line.match(/기간:?(?:\[\d순위\])?(20\d{2})\.(\d{1,2})\.(\d{1,2})\.?[~∼～](?:(20\d{2})\.)?(\d{1,2})\.(\d{1,2})(?!\d)/);
     if (!dates) return false;
