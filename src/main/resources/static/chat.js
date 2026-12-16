@@ -381,64 +381,17 @@ function groupNoticeCards(panel, cards) {
     panel.replaceChildren(current, explanation, previous, closed);
 }
 
-function filterNotices() {
-    const selected = byId("notice-period").value;
-    const category = byId("notice-category").value;
-    const region = byId("notice-region").value;
-    const words = byId("notice-query").value.normalize("NFC").trim().toLocaleLowerCase("ko-KR").split(/\s+/).filter(Boolean);
-    const cards = byId("official-notices").querySelectorAll(".notice-group > article");
-    let visible = 0;
-    for (const card of cards) {
-        const periodMismatch = selected === "WEEK" ? card.dataset.soon !== "true"
-                : selected && card.dataset.recruitmentStatus !== selected;
-        card.hidden = Boolean(periodMismatch
-                || (category && card.dataset.category !== category)
-                || (region && card.dataset.region !== region)
-                || words.some(word => !card.dataset.searchText.includes(word)));
-        if (!card.hidden) visible++;
-    }
+function labelNoticeGroups() {
     for (const group of byId("official-notices").querySelectorAll(".notice-group")) {
         const count = group.querySelectorAll(":scope > article:not([hidden])").length;
         group.hidden = count === 0;
         const secondary = group.tagName === "DETAILS";
         const label = group.id === "closed-notices" ? "마감된 공고 보기" : secondary ? "내 조건과 맞지 않는 공고" : "확인해 볼 공고";
         group.firstElementChild.textContent = label + " · " + count + "건";
-        if (secondary && count && (selected || category || region || words.length)) group.open = true;
     }
     const explanation = byId("official-notices").querySelector(".no-current-notice");
-    if (explanation) explanation.hidden = !visible || !byId("official-notices").querySelector("section.notice-group").hidden;
-    byId("period-empty").hidden = !cards.length || visible > 0;
+    if (explanation) explanation.hidden = !byId("official-notices").querySelector("section.notice-group").hidden;
 }
-function orderNotices() {
-    const deadline = byId("notice-order").value === "deadline";
-    for (const group of byId("official-notices").querySelectorAll(".notice-group")) {
-        const cards = [...group.querySelectorAll(":scope > article")];
-        cards.sort((a, b) => {
-            const byDate = deadline ? a.dataset.deadline.localeCompare(b.dataset.deadline) : 0;
-            return byDate || Number(a.dataset.rank) - Number(b.dataset.rank);
-        });
-        group.append(...cards);
-    }
-}
-byId("notice-order").onchange = orderNotices;
-byId("notice-period").onchange = filterNotices;
-byId("notice-category").onchange = filterNotices;
-byId("notice-region").onchange = filterNotices;
-byId("notice-query").oninput = filterNotices;
-function clearNoticeFilters() {
-    byId("notice-query").value = "";
-    byId("notice-category").value = "";
-    byId("notice-region").value = "";
-    byId("notice-period").value = "";
-    byId("notice-order").value = "";
-    orderNotices();
-}
-byId("reset-filters").onclick = byId("clear-period").onclick = () => {
-    byId("notice-filters").open = true;
-    clearNoticeFilters();
-    filterNotices();
-    byId("notice-query").focus();
-};
 function downloadText(data, type, filename) {
     const url = URL.createObjectURL(new Blob([data], {type:type + ";charset=utf-8"}));
     const link = document.createElement("a");
@@ -483,7 +436,6 @@ function calendarControl(notice) {
 async function loadNotices() {
     if (!byId("official-panel").open) return;
     const panel = byId("official-notices");
-    byId("period-empty").hidden = true;
     const sequence = ++noticeRequest;
     const sessionId = id;
     try {
@@ -535,7 +487,11 @@ async function loadNotices() {
             period.textContent = (warning ? "기존 확인 기간 " : "신청 기간 ") + (notice.start ?? "시작일 확인 필요") + " ~ " + (notice.end ?? "종료일 미정");
             const source = document.createElement("small");
             source.textContent = notice.agency + " · 원문 확인 " + new Date(notice.verifiedAt).toLocaleString("ko-KR", {timeZone:"Asia/Seoul"}) + " (한국시간)";
-            article.append(meta, title, period, source);
+            const selected = document.createElement("details");
+            const heading = document.createElement("summary");
+            heading.textContent = title.textContent;
+            selected.append(heading);
+            article.append(meta, selected, period, source);
             if (notice.recruitmentStatus !== "CLOSED") article.append(calendarControl(notice));
             const detailPanel = noticeDetails(notice.versionId, sessionId);
             if (assessment) {
@@ -571,7 +527,7 @@ async function loadNotices() {
                 if (reasonList.childElementCount) evaluation.append(reasonList);
                 else if (interview?.steps.length) evaluation.append(" · 아래 면접 지원 질문에 답해주세요.");
 
-                article.append(evaluation);
+                selected.append(evaluation);
             }
             if (warning) {
                 const message = document.createElement("p");
@@ -589,26 +545,27 @@ async function loadNotices() {
                 const button = document.createElement("button");
                 button.textContent = "이 공고의 거주 형태 조건 확인";
                 button.onclick = () => {
+                    byId("profile-summary").hidden = false;
                     byId("profile-summary").open = true;
                     byId("housing-edit").hidden = false;
                     byId("housing-choice").focus();
                 };
-                article.append(button);
+                selected.append(button);
             }
             if (sessionId && !byId("match-profile").hidden) article.append(noticeQuestions(notice));
             if (sessionId) article.append(reviewHistory(sessionId, notice.versionId));
-            article.append(detailPanel);
+            selected.append(detailPanel);
+            selected.ontoggle = () => { if (selected.open) detailPanel.open = true; };
             if (sessionId && interview) {
-                article.append(interviewQuestions(sessionId, interview));
-                article.append(preparationChecklist(notice, "ansan-interview-2026-v1"));
+                selected.append(interviewQuestions(sessionId, interview));
+                selected.append(preparationChecklist(notice, "ansan-interview-2026-v1"));
             }
             if (sessionId && guided) {
-                article.append(rentReviewPanel(notice, id));
+                selected.append(rentReviewPanel(notice, id));
             }
             return article;
         }));
-        orderNotices();
-        filterNotices();
+        labelNoticeGroups();
         if (!notices.length) panel.textContent = data.state === "NO_MATCH" ? "확인한 지역과 관심 분야에 해당하는 공식 공고가 없습니다." : "현재 검토된 공식 공고가 없습니다.";
     } catch { if (sequence !== noticeRequest || sessionId !== id) return; panel.textContent = "공고를 불러오지 못했습니다. 접었다가 다시 열어주세요."; }
 };
@@ -683,6 +640,7 @@ function renderAge(view) {
         ? "말씀하신 출생연도가 맞나요?" : "몇 년생이세요?";
 }
 byId("change-region").onclick = () => {
+    byId("profile-summary").hidden = false;
     byId("profile-summary").open = true;
     byId("region-choice").focus();
 };
@@ -914,14 +872,14 @@ function showChat(active) {
     byId("official-heading").textContent = active ? "내 상담 정보로 찾은 공식 공고" : "공식 공고 미리 보기";
     byId("prepared-status").value = "";
     byId("prepared-empty").hidden = true;
-    byId("prepared-panel").hidden = !active;
+    byId("prepared-panel").hidden = true;
     byId("prepared-panel").open = false;
     byId("prepared-summary").hidden = true;
     byId("prepared-summary").textContent = "";
     byId("prepared-list").replaceChildren();
     byId("official-panel").open = false;
     byId("official-notices").replaceChildren();
-    byId("profile-summary").hidden = !active;
+    byId("profile-summary").hidden = true;
     byId("composer").hidden = !active;
     byId("erase").hidden = !active;
     byId("consent").hidden = active;
@@ -929,15 +887,12 @@ function showChat(active) {
 }
 function reset() {
     byId("gov-query").value = "";
-    byId("gov-benefits").open = false;
     if (benefits.length) renderBenefits();
     clearConsultations();
     clearTimeout(expiryTimer);
     expiryDeadline = null;
     byId("pending-content").textContent = "";
     byId("turn-progress").hidden = true;
-    clearNoticeFilters();
-    byId("period-empty").hidden = true;
     byId("session-expiry").removeAttribute("datetime");
     byId("session-expiry").textContent = "";
     byId("retry-restore").hidden = true;
@@ -1395,48 +1350,6 @@ async function loadPreparedNotices() {
 }
 byId("prepared-panel").ontoggle = loadPreparedNotices;
 
-// Government24 public benefits have their own source and eligibility criteria.
-const govPanel = document.getElementById("gov-benefits");
-const govQuery = document.getElementById("gov-query");
-const govItems = document.getElementById("gov-results");
-const govStatus = document.getElementById("gov-status");
-let benefits = [];
-function renderBenefits() {
-    const words = govQuery.value.trim().toLowerCase().split(/\s+/);
-    const found = benefits.filter(row => words.every(w => (row.title + " " + row.description).toLowerCase().includes(w)));
-    govStatus.textContent = found.length ? found.length + "건 · 자격과 신청 기간은 정부24 원문에서 확인하세요." : "검색 결과가 없습니다. 다른 단어로 검색해 보세요.";
-    govItems.replaceChildren();
-    for (const row of found.slice(0,30)) {
-        const block = document.createElement("article");
-        const title = document.createElement("a");
-        title.href = row.url;
-        title.target = "_blank";
-        title.rel = "noopener noreferrer";
-        title.textContent = row.title + " ↗";
-        const desc = document.createElement("p");
-        desc.textContent = row.description;
-        block.append(title,desc);
-        govItems.append(block);
-    }
-    if(found.length>30) govStatus.textContent += " 상위 30건만 표시합니다. 검색어를 추가해 보세요.";
-}
-govPanel.ontoggle = async () => {
-    if (!govPanel.open || benefits.length) return;
-    try {
-        govStatus.textContent = "정부24 목록을 불러오는 중입니다.";
-        const response = await fetch("/gov24.json");
-        if (!response.ok) throw Error();
-        const rows = await response.json();
-        benefits = rows.filter(row => /^https:\/\/([a-z0-9-]+\.)*gov\.kr\//i.test(row.url));
-        govQuery.oninput = renderBenefits;
-        renderBenefits();
-    } catch {
-        govStatus.textContent = "목록을 불러오지 못했습니다. 닫았다가 다시 열어주세요.";
-    }
-};
-
-
-// Keep the public benefit browser available before consent, too.
 for (const shortcut of document.querySelectorAll("[data-jump]")) {
     shortcut.onclick = () => {
         const panel = byId("official-panel");
@@ -1477,7 +1390,7 @@ for (const shortcut of document.querySelectorAll("[data-jump]")) {
             if (!list.children.length) search();
             return;
         }
-        const active = !byId("prepared-panel").hidden;
+        const active = Boolean(id);
         const home = view === "home";
         resume.hidden = !active || !home;
         if (active) {
@@ -1494,8 +1407,6 @@ for (const shortcut of document.querySelectorAll("[data-jump]")) {
                 : view === "match" ? "상담을 시작하고 지역과 나이를 선택하면 맞춤 공고를 볼 수 있어요."
                 : "아래 안내를 확인한 뒤 상담을 시작해 주세요.";
             focusChatInput();
-        } else if (active && view === "saved") {
-            document.querySelector('[data-jump="prepared-panel"]').click();
         } else if (active && view === "match") {
             if (byId("show-matches").hidden) {
                 document.querySelector("#region-confirm:not([hidden]) button, #age-years")?.focus();
@@ -1542,15 +1453,33 @@ for (const shortcut of document.querySelectorAll("[data-jump]")) {
         block.append(node("h2", title));
         for (const row of rows) {
             const item = document.createElement("article");
-            const link = node("a", row.title + " ↗");
+            const selected = document.createElement("details");
+            selected.append(node("summary", row.title));
+            const link = node("a", "공식 원문 확인 ↗");
             const url = row.officialUrl || row.url;
             if (/^https:\/\//i.test(url)) link.href = url;
             link.target = "_blank";
             link.rel = "noopener noreferrer";
             item.append(node("small", [labels[row.recruitmentStatus] || labels.UNKNOWN,
-                row.agency || row.board, row.date || [row.start,row.end].filter(Boolean).join(" ~ ")].filter(Boolean).join(" · ")), link);
-            if (row.description || row.benefit) item.append(node("p", row.description || row.benefit));
-            if (row.versionId) item.append(noticeDetails(row.versionId));
+                row.agency || row.board, row.date || [row.start,row.end].filter(Boolean).join(" ~ ")].filter(Boolean).join(" · ")), selected);
+            if (row.description || row.benefit) selected.append(node("p", row.description || row.benefit));
+            selected.append(link);
+            if (row.versionId) {
+                const detail = noticeDetails(row.versionId, id);
+                selected.append(detail);
+                selected.ontoggle = () => { if (selected.open) detail.open = true; };
+                if (row.match) {
+                    selected.append(node("p", [row.match.assessment, ...row.match.reasons].join(" · ")));
+                    if (row.match.interview) selected.append(interviewQuestions(id, row.match.interview));
+                    if (row.match.guided) selected.append(rentReviewPanel(row, id));
+                }
+            } else {
+                const year = Number(new Intl.DateTimeFormat("en", {year:"numeric", timeZone:"Asia/Seoul"}).format(new Date()));
+                const assessment = assessCandidate(row, comparisonProfile, year, candidateAnswers);
+                const notes = assessment.notes.length ? assessment.notes : (row.conditions || []).map(condition => condition.expression);
+                if (notes.length || row.question) selected.append(node("p", [...notes, row.question].filter(Boolean).join(" · ")));
+                selected.append(node("p", row.documents?.length ? "준비 서류 · " + row.documents.join(", ") : "제출 서류는 공식 원문에서 확인해 주세요."));
+            }
             block.append(item);
         }
         parent.append(block);
@@ -1566,9 +1495,14 @@ for (const shortcut of document.querySelectorAll("[data-jump]")) {
         status.textContent = "공고를 불러오는 중입니다.";
         list.replaceChildren();
         const sources = await Promise.allSettled([get("/api/v1/official-notices"), get("/support-catalog.json"),
-            get("/gov24.json"), raw ? get("/api/v1/ansan-notices?" + params) : null]);
+            get("/gov24.json"), raw ? get("/api/v1/ansan-notices?" + params) : null,
+            id ? get("/chat/" + id + "/official-matches") : null]);
         if (ticket !== request) return;
-        const [official = [], guides = [], gov = [], city] = sources.map(result => result.value);
+        const [official = [], guides = [], gov = [], city, personalized] = sources.map(result => result.value);
+        for (const match of personalized?.candidates || []) {
+            const row = official.find(n => n.versionId === match.notice.versionId);
+            if (row) row.match = match;
+        }
         const failed = ["검수 공고","지원제도","정부24","안산시 게시판"].filter((_,i) => sources[i].status === "rejected");
         const closed = [];
         function matches(row) {
