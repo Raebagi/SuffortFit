@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <script src="/support-guides.js" defer></script>
 <link rel="stylesheet" href="/support-guides.css">
-<title>상담 대화 · 지원핏</title><link rel="stylesheet" href="/consultation.css"><script src="/rent-review.js" defer></script><script src="/candidate-documents.js" defer></script><script src="/chat.js" defer></script><script src="/notice-fit.js" defer></script><script src="/ansan-search.js" defer></script></head>
+<title>상담 대화 · 지원핏</title><link rel="stylesheet" href="/consultation.css"><script src="/rent-review.js" defer></script><script src="/candidate-documents.js" defer></script><script src="/chat.js?v=20261217-start" defer></script><script src="/notice-fit.js" defer></script><script src="/ansan-search.js" defer></script></head>
 <body>
 <nav aria-label="바로가기" class="skip-links">
   <button type="button" id="skip-chat">상담 입력으로 바로가기</button>
@@ -184,7 +184,7 @@
       <button>맞춤 공고 확인</button><button type="button" id="skip-age" class="quiet">건너뛰기</button>
     </form>
     <form id="consent"><p><strong>상담 전 확인해 주세요</strong>로컬 AI가 상담 키워드와 조건을 참고해요. 대화는 최대 24시간 저장돼요.<br>이름·연락처·주민번호·계좌번호·서류 원본은 입력하지 마세요.</p>
-      <label><input type="checkbox" required> 상담 내용 저장에 동의합니다.</label><button id="start">상담 시작하기 <span aria-hidden="true">→</span></button></form>
+      <label><input type="checkbox" required> 상담 내용 저장에 동의합니다.</label><button id="start" type="submit" disabled>상담 시작하기 <span aria-hidden="true">→</span></button></form>
     <form id="composer" hidden><label for="message">메시지</label><div class="inputrow"><textarea id="message" aria-describedby="message-help" rows="2" maxlength="2000" placeholder="내 상황을 입력하세요" required></textarea><button id="send">보내기</button></div><small id="message-help">Enter로 전송 · Shift + Enter로 줄바꿈</small></form>
     <p id="notice" role="status"></p>
     <button type="button" id="retry-turn" class="quiet" hidden>방금 메시지 다시 보내기</button>

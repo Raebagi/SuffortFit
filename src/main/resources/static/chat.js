@@ -886,8 +886,6 @@ function showChat(active) {
     document.dispatchEvent(new Event("supportfit-session"));
 }
 function reset() {
-    byId("gov-query").value = "";
-    if (benefits.length) renderBenefits();
     clearConsultations();
     clearTimeout(expiryTimer);
     expiryDeadline = null;
@@ -1100,6 +1098,7 @@ byId("consent").onsubmit = async event => {
     } catch (error) { report(error); }
     finally { byId("start").disabled = false; }
 };
+byId("start").disabled = false;
 byId("starter-prompts").onclick = event => {
     const button = event.target.closest("button");
     const input = byId("message");
