@@ -22,14 +22,14 @@ const server=http.createServer((req,res)=>{
     req.on('end',()=>{
         if(size>65536)return stop(413);
         headers['content-length']=size;
-        const up=http.request({hostname:'127.0.0.13',port:18082,path:req.url,method:req.method,headers,timeout:35000},r=>{
+        const up=http.request({hostname:'127.0.0.13',port:18082,path:req.url,method:req.method,headers,timeout:90000},r=>{
             const out={'Cache-Control':'private, no-store','X-Frame-Options':'DENY','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
             for(const key of ['content-type','content-disposition','retry-after','etag'])if(r.headers[key])out[key]=r.headers[key];
             if(r.headers['set-cookie'])out['set-cookie']=r.headers['set-cookie'].map(c=>c+'; Secure');
             res.writeHead(r.statusCode,out);
             r.pipe(res);
         });
-        up.on('timeout',()=>up.destroy());
+        up.on('timeout',()=>{if(!res.headersSent)stop(504);up.destroy()});
         up.on('error',()=>{if(!res.headersSent)stop(502);else res.destroy()});
         up.end(Buffer.concat(chunks));
     });

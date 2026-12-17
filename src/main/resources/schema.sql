@@ -1,3 +1,4 @@
+-- H2 2.4.240 retains the schema connection in constant IN sets used by CHECK constraints.
 CREATE TABLE data_source (
     id uuid PRIMARY KEY,
     name text NOT NULL,
@@ -13,7 +14,7 @@ CREATE TABLE ingestion_run (
     source_id uuid NOT NULL REFERENCES data_source (id),
     started_at timestamp with time zone NOT NULL,
     finished_at timestamp with time zone,
-    status text NOT NULL CHECK (status IN ('RUNNING','SUCCEEDED','PARTIAL','FAILED')),
+    status text NOT NULL CHECK (ARRAY_CONTAINS(ARRAY['RUNNING','SUCCEEDED','PARTIAL','FAILED'], status)),
     processed_count integer NOT NULL DEFAULT 0 CHECK (processed_count >= 0),
     failed_count integer NOT NULL DEFAULT 0 CHECK (failed_count >= 0),
     error_code text,
@@ -44,18 +45,18 @@ CREATE TABLE program_version (
     raw_text text NOT NULL,
     official_url text NOT NULL,
     application_url text,
-    period_type text NOT NULL CHECK (period_type IN ('FIXED','ROLLING','UNKNOWN')),
+    period_type text NOT NULL CHECK (ARRAY_CONTAINS(ARRAY['FIXED','ROLLING','UNKNOWN'], period_type)),
     start_date date,
     end_date date,
     starts_at timestamp with time zone,
     ends_at timestamp with time zone,
     timezone text NOT NULL,
     period_raw_text text,
-    verification_status text NOT NULL CHECK (verification_status IN ('DRAFT','REVIEWED')),
+    verification_status text NOT NULL CHECK (ARRAY_CONTAINS(ARRAY['DRAFT','REVIEWED'], verification_status)),
     requirements_complete boolean NOT NULL DEFAULT false,
     last_verified_at timestamp with time zone,
     period_checked_at timestamp with time zone,
-    period_check_result varchar(20) CHECK (period_check_result IN ('MATCHED','CHANGED','UNREADABLE','UNAVAILABLE')),
+    period_check_result varchar(20) CHECK (period_check_result IS NULL OR ARRAY_CONTAINS(ARRAY['MATCHED','CHANGED','UNREADABLE','UNAVAILABLE'], period_check_result)),
     period_attempted_at timestamp with time zone,
     created_at timestamp with time zone NOT NULL DEFAULT now(),
     UNIQUE (program_id, version_number),
@@ -81,7 +82,7 @@ CREATE TABLE eligibility_node (
     program_version_id uuid NOT NULL REFERENCES program_version (id),
     parent_id uuid,
     ordinal integer NOT NULL CHECK (ordinal >= 1),
-    node_type text NOT NULL CHECK (node_type IN ('ALL','ANY','RULE')),
+    node_type text NOT NULL CHECK (ARRAY_CONTAINS(ARRAY['ALL','ANY','RULE'], node_type)),
     field_key text,
     operator text,
     value_json json,
@@ -93,7 +94,7 @@ CREATE TABLE eligibility_node (
     CHECK (parent_id <> id),
     CHECK ((node_type = 'RULE' AND field_key IS NOT NULL AND operator IS NOT NULL
             AND value_json IS NOT NULL AND value_json <> JSON 'null' AND evidence_chunk_id IS NOT NULL)
-        OR (node_type IN ('ALL','ANY') AND field_key IS NULL AND operator IS NULL AND value_json IS NULL))
+        OR (ARRAY_CONTAINS(ARRAY['ALL','ANY'], node_type) AND field_key IS NULL AND operator IS NULL AND value_json IS NULL))
 );
 ALTER TABLE eligibility_node ADD root_version_id uuid GENERATED ALWAYS AS (CASE WHEN parent_id IS NULL THEN program_version_id END);
 CREATE UNIQUE INDEX eligibility_single_root ON eligibility_node (root_version_id);
@@ -166,12 +167,12 @@ CREATE TABLE sample_checklist_done (
 CREATE TABLE message (
     id uuid PRIMARY KEY,
     session_id uuid NOT NULL REFERENCES consultation_session (id) ON DELETE CASCADE,
-    role varchar(16) NOT NULL CHECK (role IN ('USER', 'ASSISTANT')),
+    role varchar(16) NOT NULL CHECK (ARRAY_CONTAINS(ARRAY['USER', 'ASSISTANT'], role)),
     notice_version_id uuid REFERENCES program_version(id),
     guided_state text,
     model_unavailable boolean NOT NULL DEFAULT FALSE,
     content varchar(2000) NOT NULL CHECK (char_length(content) >= 1),
-    processing_status varchar(16) NOT NULL CHECK (processing_status IN ('PENDING', 'SUCCEEDED', 'FAILED')),
+    processing_status varchar(16) NOT NULL CHECK (ARRAY_CONTAINS(ARRAY['PENDING', 'SUCCEEDED', 'FAILED'], processing_status)),
     created_at timestamp with time zone NOT NULL
 );
 CREATE INDEX message_session_order_idx ON message (session_id, created_at, id);
@@ -189,7 +190,7 @@ CREATE TABLE application (
     id uuid PRIMARY KEY,
     session_id uuid NOT NULL REFERENCES consultation_session(id) ON DELETE CASCADE,
     program_version_id uuid NOT NULL REFERENCES program_version(id) ON DELETE CASCADE,
-    status varchar(32) NOT NULL CHECK (status IN ('PREPARING', 'SUBMITTED_BY_USER', 'CANCELLED')),
+    status varchar(32) NOT NULL CHECK (ARRAY_CONTAINS(ARRAY['PREPARING', 'SUBMITTED_BY_USER', 'CANCELLED'], status)),
     revision integer NOT NULL,
     explicitly_started boolean NOT NULL DEFAULT false,
     UNIQUE (session_id, program_version_id)
@@ -200,7 +201,7 @@ CREATE TABLE profile_fact (
     session_id uuid NOT NULL REFERENCES consultation_session(id) ON DELETE CASCADE,
     field_key varchar(64) NOT NULL,
     value_json json,
-    state varchar(16) NOT NULL CHECK (state IN ('PROPOSED','CONFIRMED','SKIPPED','UNKNOWN')),
+    state varchar(16) NOT NULL CHECK (ARRAY_CONTAINS(ARRAY['PROPOSED','CONFIRMED','SKIPPED','UNKNOWN'], state)),
     source_message_id uuid REFERENCES message(id) ON DELETE SET NULL,
     confirmed_at timestamp with time zone,
     created_at timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -242,7 +243,7 @@ CREATE TABLE notice_discovery_candidate (
     external_id varchar(64) NOT NULL,
     title text NOT NULL,
     official_url text NOT NULL,
-    review_state varchar(16) NOT NULL DEFAULT 'PENDING' CHECK (review_state IN ('PENDING','SELECTED','EXCLUDED','PUBLISHED')),
+    review_state varchar(16) NOT NULL DEFAULT 'PENDING' CHECK (ARRAY_CONTAINS(ARRAY['PENDING','SELECTED','EXCLUDED','PUBLISHED'], review_state)),
     revision integer NOT NULL DEFAULT 1,
     first_seen_at timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
     last_seen_at timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,

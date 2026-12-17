@@ -454,6 +454,7 @@ async function loadNotices() {
         const data = await response.json();
         if (sequence !== noticeRequest || sessionId !== id) return;
         const notices = sessionId ? data.candidates : data.map(notice => ({notice}));
+        const openCards = new Set([...panel.querySelectorAll("details[data-card][open]")].map(card => card.dataset.card));
         groupNoticeCards(panel, notices.map(({notice, assessment, reasons, guided, interview, askHousing, evidenceOrdinals}, rank) => {
             const article = document.createElement("article");
             article.dataset.recruitmentStatus = notice.recruitmentStatus ?? "UNKNOWN";
@@ -490,6 +491,8 @@ async function loadNotices() {
             const selected = document.createElement("details");
             const heading = document.createElement("summary");
             heading.textContent = title.textContent;
+            selected.dataset.card = notice.versionId;
+            selected.open = openCards.has(notice.versionId);
             selected.append(heading);
             article.append(meta, selected, period, source);
             if (notice.recruitmentStatus !== "CLOSED") article.append(calendarControl(notice));
@@ -930,7 +933,10 @@ async function request(path, options = {}) {
             if (id === sessionId) reset();
             throw new Error("상담이 종료됐습니다. 새 대화를 시작해주세요.");
         }
-        throw new Error("요청 결과를 확인할 수 없어요. 새로고침해 대화 기록을 확인해주세요.");
+        const problem = await response.json().catch(() => null);
+        const failure = new Error(problem?.error?.message || "서버 연결을 확인하고 잠시 후 다시 시도해 주세요. (" + response.status + ")");
+        failure.retryable = response.status >= 500;
+        throw failure;
     }
     return response;
 }
@@ -1142,7 +1148,7 @@ async function sendMessage(content, respondingTo, preserveDraft = false) {
         if (byId("chat-candidates")) document.dispatchEvent(new Event("chat-candidates"));
     } catch (error) {
         report(error);
-        if (pendingTurn && id === sessionId && (error instanceof TypeError || error.name === "TimeoutError")) {
+        if (pendingTurn && id === sessionId && (error.retryable || error instanceof TypeError || error.name === "TimeoutError")) {
             byId("retry-turn").hidden = false;
             if (error instanceof TypeError) byId("notice").textContent = "연결이 끊겨 전송 결과를 확인하지 못했어요.";
         }
@@ -1230,8 +1236,15 @@ function interviewQuestions(sessionId, review) {
                 if (id === sessionId) entries.forEach(append);
             } catch (error) { report(error); }
             finally {
-                if (id === sessionId) {
-                    await loadNotices();
+                if (id === sessionId && section.isConnected) {
+                    if (section.closest("#directory")) {
+                        try {
+                            const matches = await (await request("/chat/" + sessionId + "/official-matches")).json();
+                            const updated = matches.candidates.find(candidate => candidate.interview);
+                            if (updated && id === sessionId) section.replaceWith(interviewQuestions(sessionId, updated.interview));
+                        } catch (error) { report(error); }
+                    } else await loadNotices();
+                    section.querySelectorAll("select").forEach(item => item.disabled = false);
                 }
             }
         };
